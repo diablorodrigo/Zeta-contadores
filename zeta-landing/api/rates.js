@@ -3,9 +3,12 @@
  *
  * Extrae y consolida:
  * 1. Cauciones ARS por plazo (3, 7, 10, 15, 30). Fuente primaria: BYMA
- *    open.bymadata (POST .../free/cauciones). ArgentinaDatos
- *    /v1/finanzas/cauciones/ars queda como respaldo: es un snapshot de la
- *    rueda IOL y devuelve [] cuando no hay títulos, incluso con el mercado abierto.
+ *    open.bymadata (POST .../free/cauciones, con excludeZeroPxAndQty en
+ *    false: si no, un feriado devuelve []). Si la rueda no tiene operaciones,
+ *    se usa el cierre anterior que traiga la fila. ArgentinaDatos
+ *    /v1/finanzas/cauciones/ars queda como respaldo y se fecha con
+ *    fechaOperacion, no con hoy. Si las dos vienen vacías, queda el último
+ *    cierre guardado en esta instancia y, si no hay, la rueda del 04/12/2026.
  * 2. Tasa de plazo fijo promedio (BCRA, depositos30Dias).
  * 3. Tramos de plazo fijo de BANCO MACRO (ArgentinaDatos /tasas/plazoFijo),
  *    para la comparación contra la letra corta. Si no viene la entidad, el
@@ -30,10 +33,13 @@
 // Import estático a propósito. Vercel compila estas funciones a CommonJS
 // y un require armado con import.meta no sobrevive esa compilación: Node
 // aborta al cargar el archivo (HTTP 500 FUNCTION_INVOCATION_FAILED).
+import { readFile, writeFile } from 'node:fs/promises';
 import {
   bucketCaucionQuotes,
   quotesFromBymaRows,
-  quotesFromArgentinaDatosRows
+  quotesFromArgentinaDatosRows,
+  caucionLastResort,
+  caucionSessionDate
 } from '../caucion-buckets.js';
 import { macroBandsFromArgentinaDatos } from '../macro-vs-letra.js';
 import {
@@ -46,6 +52,7 @@ import {
   tradableLecaps
 } from '../lecap-yields.js';
 import { tnaFromCuotapartes } from '../broker-costs.js';
+import { publishedTnaPoints } from '../rate-scale.js';
 import {
   parseBcraMonetarias,
   bcraPanelFromSources,
@@ -62,26 +69,25 @@ const DEPOSITOS_30_URL = 'https://api.argentinadatos.com/v1/finanzas/tasas/depos
 const PLAZO_FIJO_ENTIDADES_URL = 'https://api.argentinadatos.com/v1/finanzas/tasas/plazoFijo';
 const FCI_HISTORICO_URL = 'https://api.argentinadatos.com/v1/finanzas/fci/fondos/balanz-capital-money-market-clase-a/historico';
 const BCRA_MONETARIAS_URL = 'https://api.bcra.gob.ar/estadisticas/v4.0/monetarias?limit=3000';
-// Última rueda cerrada (o la de hoy si está abierta), en hora de Buenos Aires.
-const lastCloseIso = (now) => quoteCalendar(now).tradeDate;
 
 const FCI_NOMBRE = 'Balanz Capital Money Market - Clase A';
+// La instancia de Vercel no tiene disco durable. /tmp vive mientras el
+// contenedor sigue caliente: alcanza para el feriado siguiente a una rueda
+// que esta misma instancia llegó a ver. El frío vuelve al cierre guardado
+// en caucionLastResort.
+const CAUCION_MEMORY_PATH = '/tmp/zeta-caucion-last.json';
+let caucionMemory = null;
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET');
   res.setHeader('Cache-Control', 's-maxage=1800, stale-while-revalidate=60');
 
+  const resort = caucionLastResort();
   const fallbackRates = {
-    // Referencia: último cierre 30/10/2026 (ArgentinaDatos). Igual que config.js.
-    caucionByDays: {
-      3: 21.0,
-      7: 20.5,
-      10: 20.1,
-      15: 19.2,
-      30: 22.8
-    },
-    caucionDetails: { fuente: 'referencia', fecha: '2026-10-30' },
+    // Último recurso: rueda del 04/12/2026. Igual que config.js.
+    caucionByDays: { ...resort.caucionByDays },
+    caucionDetails: { fuente: 'referencia', fecha: resort.fecha, vivo: false },
     plazoFijoTNA: 19.5,
     plazoFijoDetails: { fuente: 'referencia', fecha: null },
     // Respaldo ("referencia") si Data912 y BYMA no traen precio. Cierre del
@@ -122,7 +128,7 @@ export default async function handler(req, res) {
     },
     bcra: bcraPanelFromSources(null),
     chequeLecaps: buildChequeLecapQuotes({}),
-    caucionQuotes: []
+    caucionQuotes: resort.quotes
   };
 
   try {
@@ -139,37 +145,80 @@ export default async function handler(req, res) {
       fetchJson(BCRA_MONETARIAS_URL, 5000)
     ]);
 
-    const bymaQuotes = quotesFromBymaRows(bymaRows);
-    if (bymaQuotes.length) {
-      liveRates.caucionQuotes = bymaQuotes.map((quote) => ({
-        days: quote.days,
-        tna: quote.tna,
-        volume: quote.volume
-      }));
+    const calendar = quoteCalendar(new Date());
+    const bymaLive = quotesFromBymaRows(bymaRows);
+    const bymaPrevious = bymaLive.length ? [] : quotesFromBymaRows(bymaRows, { mode: 'previous' });
+    const argentinaQuotes = Array.isArray(argentinaRows) && argentinaRows.length
+      ? quotesFromArgentinaDatosRows(argentinaRows)
+      : [];
+    let caucionPick = null;
+    if (bymaLive.length) {
+      caucionPick = {
+        quotes: bymaLive,
+        fuente: 'byma',
+        fecha: calendar.tradeDate,
+        vivo: calendar.marketOpen,
+        sourceName: 'cauciones_byma'
+      };
+    } else if (bymaPrevious.length) {
+      caucionPick = {
+        quotes: bymaPrevious,
+        fuente: 'byma',
+        fecha: calendar.tradeDate,
+        vivo: false,
+        sourceName: 'cauciones_byma_cierre'
+      };
+    } else if (argentinaQuotes.length) {
+      caucionPick = {
+        quotes: argentinaQuotes,
+        fuente: 'argentinadatos',
+        fecha: caucionSessionDate(argentinaRows),
+        vivo: false,
+        sourceName: 'cauciones_argentinadatos'
+      };
+    } else {
+      const remembered = await recallCaucionClose();
+      if (remembered && remembered.fecha > resort.fecha) {
+        caucionPick = {
+          quotes: remembered.quotes,
+          fuente: remembered.fuente || 'byma',
+          fecha: remembered.fecha,
+          vivo: false,
+          sourceName: 'cauciones_memoria'
+        };
+      }
     }
-    const bymaCurve = bucketCaucionQuotes(bymaQuotes, fallbackRates.caucionByDays);
-    if (bymaCurve.filledBuckets > 0) {
-      liveRates.caucionByDays = bymaCurve.caucionByDays;
-      liveRates.caucionDetails = { fuente: 'byma', fecha: null };
-      sourcesChecked.push('cauciones_byma');
-    } else if (Array.isArray(argentinaRows) && argentinaRows.length > 0) {
-      const adCurve = bucketCaucionQuotes(
-        quotesFromArgentinaDatosRows(argentinaRows),
-        fallbackRates.caucionByDays
-      );
-      if (adCurve.filledBuckets > 0) {
-        liveRates.caucionByDays = adCurve.caucionByDays;
-        // BYMA no respondió: es el último cierre, no una tasa en rueda.
-        liveRates.caucionDetails = { fuente: 'argentinadatos', fecha: lastCloseIso(new Date()) };
-        sourcesChecked.push('cauciones_argentinadatos');
+    if (caucionPick) {
+      const curve = bucketCaucionQuotes(caucionPick.quotes, resort.caucionByDays);
+      if (curve.filledBuckets > 0) {
+        liveRates.caucionByDays = curve.caucionByDays;
+        liveRates.caucionQuotes = caucionPick.quotes.map((quote) => ({
+          days: quote.days,
+          tna: quote.tna,
+          volume: quote.volume || 0,
+          fuente: caucionPick.fuente === 'referencia' ? 'config' : caucionPick.fuente
+        }));
+        liveRates.caucionDetails = {
+          fuente: caucionPick.fuente,
+          fecha: caucionPick.fecha || null,
+          vivo: !!caucionPick.vivo
+        };
+        sourcesChecked.push(caucionPick.sourceName);
+        if (caucionPick.fuente !== 'referencia' && caucionPick.sourceName !== 'cauciones_memoria') {
+          await rememberCaucionClose({
+            quotes: liveRates.caucionQuotes,
+            fuente: caucionPick.fuente,
+            fecha: caucionPick.fecha
+          });
+        }
       }
     }
 
     if (Array.isArray(depositos) && depositos.length > 0) {
       const latest = depositos[depositos.length - 1];
-      const tnaPf = parseFloat(latest.valor || latest.tna);
-      if (!isNaN(tnaPf) && tnaPf > 15 && tnaPf < 90) {
-        liveRates.plazoFijoTNA = parseFloat(tnaPf.toFixed(1));
+      const tnaPf = publishedTnaPoints(latest.valor != null ? latest.valor : latest.tna);
+      if (tnaPf != null) {
+        liveRates.plazoFijoTNA = tnaPf;
         liveRates.plazoFijoDetails = { fuente: 'bcra', fecha: latest.fecha || null };
         sourcesChecked.push('plazofijo_live');
       }
@@ -251,6 +300,34 @@ export default async function handler(req, res) {
   }
 }
 
+async function recallCaucionClose() {
+  if (caucionMemory && caucionMemory.fecha && Array.isArray(caucionMemory.quotes) && caucionMemory.quotes.length) {
+    return caucionMemory;
+  }
+  try {
+    const raw = await readFile(CAUCION_MEMORY_PATH, 'utf8');
+    const parsed = JSON.parse(raw);
+    if (parsed && parsed.fecha && Array.isArray(parsed.quotes) && parsed.quotes.length) {
+      caucionMemory = parsed;
+      return parsed;
+    }
+  } catch (error) {
+    return null;
+  }
+  return null;
+}
+
+async function rememberCaucionClose(snapshot) {
+  if (!snapshot || !snapshot.fecha || snapshot.fuente === 'referencia') return;
+  if (!Array.isArray(snapshot.quotes) || !snapshot.quotes.length) return;
+  caucionMemory = snapshot;
+  try {
+    await writeFile(CAUCION_MEMORY_PATH, JSON.stringify(snapshot));
+  } catch (error) {
+    console.warn('[rates-api] No se pudo guardar el último cierre de caución:', error.message);
+  }
+}
+
 async function loadFciQuote() {
   try {
     const data = await fetchJson(FCI_HISTORICO_URL, 8000);
@@ -267,7 +344,7 @@ async function fetchBymaCaucionesArs() {
     const res = await fetch(BYMA_CAUCIONES_URL, {
       method: 'POST',
       headers: bymaHeaders(),
-      body: '{}',
+      body: JSON.stringify({ excludeZeroPxAndQty: false, page_size: 500 }),
       signal: AbortSignal.timeout(5000)
     });
     if (!res.ok) return null;

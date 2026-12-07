@@ -32,13 +32,14 @@ const HANDLERS = {
     exports: { 'studio-access.js': ['sheetWebhookUrl'] }
   },
   'api/rates.js': {
-    files: ['caucion-buckets.js', 'macro-vs-letra.js', 'lecap-yields.js', 'broker-costs.js', 'cheque-market.js'],
+    files: ['caucion-buckets.js', 'macro-vs-letra.js', 'lecap-yields.js', 'broker-costs.js', 'cheque-market.js', 'rate-scale.js'],
     exports: {
-      'caucion-buckets.js': ['bucketCaucionQuotes'],
+      'caucion-buckets.js': ['bucketCaucionQuotes', 'caucionLastResort'],
       'macro-vs-letra.js': ['macroBandsFromArgentinaDatos'],
       'lecap-yields.js': ['buildLecapCurve', 'tradableLecaps'],
       'broker-costs.js': ['tnaFromCuotapartes'],
-      'cheque-market.js': ['parseBcraMonetarias', 'buildChequeLecapQuotes']
+      'cheque-market.js': ['parseBcraMonetarias', 'buildChequeLecapQuotes'],
+      'rate-scale.js': ['publishedTnaPoints']
     }
   }
 };

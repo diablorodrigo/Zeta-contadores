@@ -32,6 +32,7 @@ document.addEventListener('DOMContentLoaded', () => {
   macroLetraPlazoDays = letraDaysFromConfig();
   lecapPlazoDays = macroLetraPlazoDays;
   setupEventListeners();
+  seedCaucionResort();
   seedChequeMarketFallbacks();
   initChequeControls();
   initMacroLetraControls();
@@ -68,7 +69,7 @@ async function fetchLiveRates(force = false) {
   const icon = document.getElementById('refresh-icon');
   if (icon) icon.classList.add('animate-spin');
 
-  const cacheKey = 'zeta_market_rates_cache_v5';
+  const cacheKey = 'zeta_market_rates_cache_v6';
   const ttlMs = (ZETA_CONFIG.ratesConfig?.refreshIntervalMinutes || 30) * 60 * 1000;
 
   // 1. Revisar si hay datos en caché válidos por menos de 30 minutos
@@ -146,17 +147,27 @@ async function fetchDirectArgentinaDatos() {
           'Origin': 'https://open.bymadata.com.ar',
           'Referer': 'https://open.bymadata.com.ar/'
         },
-        body: '{}',
+        body: JSON.stringify({ excludeZeroPxAndQty: false, page_size: 500 }),
         signal: AbortSignal.timeout(5000)
       });
       if (bymaRes.ok && typeof quotesFromBymaRows === 'function' && typeof bucketCaucionQuotes === 'function') {
         const bymaRows = await bymaRes.json();
-        const quotes = quotesFromBymaRows(bymaRows);
+        const cal = typeof quoteCalendar === 'function' ? quoteCalendar(new Date()) : null;
+        let quotes = quotesFromBymaRows(bymaRows);
+        let vivo = !!(cal && cal.marketOpen);
+        if (!quotes.length) {
+          quotes = quotesFromBymaRows(bymaRows, { mode: 'previous' });
+          vivo = false;
+        }
         if (quotes.length) directCaucionQuotes = quotes;
         const curve = bucketCaucionQuotes(quotes, fallbackCurve);
         if (curve.filledBuckets > 0) {
           caucionCurve = curve.caucionByDays;
-          ZETA_CONFIG.marketRates.caucionDetails = { fuente: 'byma', fecha: null };
+          ZETA_CONFIG.marketRates.caucionDetails = {
+            fuente: 'byma',
+            fecha: cal ? cal.tradeDate : null,
+            vivo: vivo
+          };
         }
       }
     } catch (bymaError) {
@@ -172,8 +183,8 @@ async function fetchDirectArgentinaDatos() {
         const curve = bucketCaucionQuotes(quotesFromArgentinaDatosRows(data), fallbackCurve);
         if (curve.filledBuckets > 0) {
           caucionCurve = curve.caucionByDays;
-          const cal = typeof quoteCalendar === 'function' ? quoteCalendar(new Date()) : null;
-          ZETA_CONFIG.marketRates.caucionDetails = { fuente: 'argentinadatos', fecha: cal ? cal.tradeDate : null };
+          const session = typeof caucionSessionDate === 'function' ? caucionSessionDate(data) : null;
+          ZETA_CONFIG.marketRates.caucionDetails = { fuente: 'argentinadatos', fecha: session, vivo: false };
         }
       }
     }
@@ -191,9 +202,11 @@ async function fetchDirectArgentinaDatos() {
       const pData = await pRes.json();
       if (Array.isArray(pData) && pData.length > 0) {
         const last = pData[pData.length - 1];
-        const val = parseFloat(last.valor || last.tna);
-        if (!isNaN(val) && val > 15) {
-          ZETA_CONFIG.marketRates.plazoFijoTNA = parseFloat(val.toFixed(1));
+        const val = typeof publishedTnaPoints === 'function'
+          ? publishedTnaPoints(last.valor != null ? last.valor : last.tna)
+          : null;
+        if (val != null) {
+          ZETA_CONFIG.marketRates.plazoFijoTNA = val;
           ZETA_CONFIG.marketRates.plazoFijoDetails = { fuente: 'bcra', fecha: last.fecha || null };
           updated = true;
         }
@@ -367,6 +380,7 @@ async function fetchDirectLecapCurve() {
 }
 
 function applyFetchedRates(newRates, timestamp, origin, meta) {
+  mergeCaucionWithStored(newRates);
   if (newRates.caucionByDays) {
     ZETA_CONFIG.marketRates.caucionByDays = { ...ZETA_CONFIG.marketRates.caucionByDays, ...newRates.caucionByDays };
   }
@@ -434,12 +448,84 @@ function applyFetchedRates(newRates, timestamp, origin, meta) {
 
 function saveRatesToCache(rates, meta) {
   try {
-    localStorage.setItem('zeta_market_rates_cache_v5', JSON.stringify({
+    localStorage.setItem('zeta_market_rates_cache_v6', JSON.stringify({
       timestamp: Date.now(),
       rates,
       meta: meta || lecapQuoteMeta
     }));
   } catch (e) {}
+}
+
+const CAUCION_CLOSE_KEY = 'zeta_caucion_last_close_v1';
+
+function readStoredCaucionClose() {
+  try {
+    const raw = localStorage.getItem(CAUCION_CLOSE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !parsed.fecha || !parsed.caucionByDays) return null;
+    return parsed;
+  } catch (e) {
+    return null;
+  }
+}
+
+function writeStoredCaucionClose(snapshot) {
+  if (!snapshot || !snapshot.fecha || snapshot.fuente === 'referencia' || !snapshot.caucionByDays) return;
+  try {
+    localStorage.setItem(CAUCION_CLOSE_KEY, JSON.stringify({
+      fecha: snapshot.fecha,
+      fuente: snapshot.fuente,
+      caucionByDays: snapshot.caucionByDays,
+      caucionQuotes: snapshot.caucionQuotes || []
+    }));
+  } catch (e) {}
+}
+
+function caucionFreshness(details) {
+  if (!details) return '';
+  const fecha = details.fecha || '';
+  if (details.vivo) return '2' + fecha;
+  if (details.fuente && details.fuente !== 'referencia') return '1' + fecha;
+  return '0' + fecha;
+}
+
+function mergeCaucionWithStored(newRates) {
+  if (!newRates) return newRates;
+  const stored = readStoredCaucionClose();
+  const incoming = newRates.caucionDetails || {};
+  const storedRank = stored ? caucionFreshness({ fuente: stored.fuente, fecha: stored.fecha, vivo: false }) : '';
+  if (stored && stored.caucionByDays && storedRank > caucionFreshness(incoming)) {
+    newRates.caucionByDays = stored.caucionByDays;
+    newRates.caucionDetails = { fuente: stored.fuente, fecha: stored.fecha, vivo: false };
+    if (Array.isArray(stored.caucionQuotes) && stored.caucionQuotes.length) {
+      newRates.caucionQuotes = stored.caucionQuotes;
+    }
+    return newRates;
+  }
+  if (incoming.fuente && incoming.fuente !== 'referencia' && incoming.fecha && newRates.caucionByDays) {
+    writeStoredCaucionClose({
+      fuente: incoming.fuente,
+      fecha: incoming.fecha,
+      caucionByDays: newRates.caucionByDays,
+      caucionQuotes: newRates.caucionQuotes || []
+    });
+  }
+  return newRates;
+}
+
+function seedCaucionResort() {
+  if (typeof caucionLastResort !== 'function' || typeof ZETA_CONFIG === 'undefined') return;
+  const resort = caucionLastResort();
+  const stored = readStoredCaucionClose();
+  const useStored = stored && stored.fecha > resort.fecha && stored.caucionByDays;
+  ZETA_CONFIG.marketRates.caucionByDays = { ...(useStored ? stored.caucionByDays : resort.caucionByDays) };
+  ZETA_CONFIG.marketRates.caucionDetails = useStored
+    ? { fuente: stored.fuente, fecha: stored.fecha, vivo: false }
+    : { fuente: 'referencia', fecha: resort.fecha, vivo: false };
+  ZETA_CONFIG.marketRates.caucionQuotes = useStored && Array.isArray(stored.caucionQuotes) && stored.caucionQuotes.length
+    ? stored.caucionQuotes
+    : resort.quotes;
 }
 
 function updateRatesStatusUI(date, origin, meta) {
@@ -776,7 +862,7 @@ function selectInstrument(inst) {
   } else if (inst === 'fci') {
     activeTNA = ZETA_CONFIG.marketRates.fciTNA;
   } else if (inst === 'plazofijo') {
-    activeTNA = macroPlazoFijoRef(currentCapital, currentPlazo).tna;
+    activeTNA = bcraPlazoFijoRef().tna;
   }
 
   if (inst !== 'cheques' && inst !== 'macroLetra') {
@@ -808,14 +894,23 @@ function caucionTnaForDays(days) {
   return Number(tna);
 }
 
-// Si la curva no viene de BYMA en rueda, se avisa que es el último cierre.
-function caucionCloseCaption() {
+function caucionCloseLabel() {
   const d = (ZETA_CONFIG.marketRates && ZETA_CONFIG.marketRates.caucionDetails) || {};
-  if (d.fuente === 'byma') return '';
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d.fecha || '');
-  const fecha = m ? `${m[3]}/${m[2]}` : '';
-  const ref = d.fuente === 'argentinadatos' ? '' : ' (referencia)';
-  return fecha ? ` · último cierre ${fecha}${ref}` : ' · referencia';
+  if (d.vivo) return '';
+  const fecha = formatIsoDateAr(d.fecha);
+  if (!fecha) return d.fuente === 'byma' ? '' : 'Referencia';
+  if (d.fuente === 'referencia') return `Referencia: último cierre ${fecha}`;
+  return `Último cierre ${fecha}`;
+}
+
+function renderCaucionCloseNote() {
+  const text = caucionCloseLabel();
+  ['caucion-close-note', 'caucion-close-pills'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.textContent = text;
+    el.classList.toggle('hidden', !text);
+  });
 }
 
 function updateCaucionRateForDays(days) {
@@ -829,8 +924,9 @@ function updateCaucionRateForDays(days) {
   }
   const label = document.getElementById('caucion-net-label');
   if (label && quote && quote.tnaNeta != null) {
-    label.textContent = `Bruta ${Number(tna).toFixed(2)}% · neta ${formatLecapTna(quote.tnaNeta)}%${caucionCloseCaption()}`;
+    label.textContent = `Bruta ${Number(tna).toFixed(2)}% · neta ${formatLecapTna(quote.tnaNeta)}%`;
   }
+  renderCaucionCloseNote();
   // Reinversión en tramos (interés compuesto): se muestra el esquema y se
   // compara con la caución simple y con el FCI de liquidez.
   const costs = getBrokerCosts();
@@ -889,11 +985,11 @@ function updateInstrumentRates() {
 
 function refreshLecapCards() {
   const rates = ZETA_CONFIG.marketRates;
-  const pfRef = macroPlazoFijoRef(currentCapital, currentPlazo);
+  const pfRef = bcraPlazoFijoRef();
   const pfBadge = document.getElementById('rate-badge-plazofijo');
-  if (pfBadge) pfBadge.textContent = `${pfRef.tna.toFixed(1)}%`;
+  if (pfBadge) pfBadge.textContent = `${formatLecapTna(pfRef.tna)}%`;
   const pfSource = document.getElementById('plazofijo-source-label');
-  if (pfSource) pfSource.textContent = pfRef.label;
+  if (pfSource) pfSource.textContent = pfRef.live ? `· ${pfRef.label}` : '· referencia';
   const activeLetter = activeLecapLetter();
   const lecapQuote = netQuote('lecap', activeLetter.tna, activeLetter.dias);
   const lecapBadge = document.getElementById('rate-badge-lecap');
@@ -1452,7 +1548,7 @@ function renderComparisonTable(currentRendimiento) {
   
   // Plazo fijo: requiere min 30 días
   const pfEligible = currentPlazo >= 30;
-  const pfRef = macroPlazoFijoRef(currentCapital, currentPlazo);
+  const pfRef = bcraPlazoFijoRef();
   const yieldPlazoFijo = Math.round(currentCapital * (pfRef.tna / 100) * (currentPlazo / 365));
   const lecapTicker = letter ? letter.ticker : (rates.lecapDetails?.ticker || "S30N6");
   const lecapVto = letter ? (letter.vencimiento || "") : (rates.lecapDetails?.vencimiento || "30/11/2026");
@@ -1491,7 +1587,7 @@ function renderComparisonTable(currentRendimiento) {
             <span class="text-[10px] px-1.5 py-0.2 rounded bg-blue-950 text-blue-400 font-mono font-bold">${formatLecapTna(caucionQuote.tnaNeta)}% neta</span>
             <span class="text-[9px] px-1 py-0.2 rounded bg-blue-900/60 text-blue-300">Garantía BYMA</span>
           </div>
-          <span class="text-[11px] text-slate-400">Bruta ${Number(tnaCaucion).toFixed(2)}% · ${currentPlazo} días &bull; comisión prorrateada</span>
+          <span class="text-[11px] text-slate-400">Bruta ${Number(tnaCaucion).toFixed(2)}% · ${currentPlazo} días${caucionCloseLabel() ? ' · ' + caucionCloseLabel() : ''} &bull; comisión prorrateada</span>
         </div>
       </div>
       <span class="font-mono font-bold text-blue-400 text-sm">+${currPrefix}${formatNumber(yieldCaucion)}</span>
@@ -1522,11 +1618,11 @@ function renderComparisonTable(currentRendimiento) {
         </div>
         <div>
           <div class="flex items-center gap-1.5">
-            <span class="text-xs font-bold text-slate-200">Plazo Fijo Banco</span>
-            <span class="text-[10px] px-1.5 py-0.2 rounded bg-slate-800 text-slate-400 font-mono font-bold">${pfRef.tna}% TNA</span>
+            <span class="text-xs font-bold text-slate-200">Plazo fijo</span>
+            <span class="text-[10px] px-1.5 py-0.2 rounded bg-slate-800 text-slate-400 font-mono font-bold">${formatLecapTna(pfRef.tna)}% TNA</span>
           </div>
           <span class="text-[11px] ${pfEligible ? 'text-slate-400' : 'text-amber-400/90 font-medium'}">
-            ${pfEligible ? 'Inmovilizado por 30 días' : '⚠️ No disponible para menos de 30 días'}
+            ${pfEligible ? pfRef.label : '⚠️ No disponible para menos de 30 días'}
           </span>
         </div>
       </div>
@@ -1998,6 +2094,7 @@ function renderChequeWait(scenario) {
     ? pickClosestByDays(scenario.plazo, chequeCaucionQuotes())
     : null;
   const caucionViva = caucion && caucion.fuente !== 'config';
+  const cierreCaucion = caucionCloseLabel();
   rows.push(renderWaitAlternative({
     title: 'Caución',
     pick: caucion,
@@ -2007,8 +2104,8 @@ function renderChequeWait(scenario) {
     sourceLine: !caucion
       ? 'Sin caución cargada.'
       : (caucionViva
-        ? `BYMA · plazo ${caucion.days} días · TNA ${formatPercentPoints(caucion.tna)}${caucion.days !== scenario.plazo ? '. No hay caución al plazo exacto: se usa esta TNA sobre los días del cheque.' : '.'}`
-        : `Respaldo cargado, balde de ${caucion.days} días, TNA ${formatPercentPoints(caucion.tna)}. BYMA no trajo una curva en esta carga${caucion.days !== scenario.plazo ? '. No coincide con el plazo del cheque: se usa esta TNA sobre esos días.' : '.'}`)
+        ? `BYMA · plazo ${caucion.days} días · TNA ${formatPercentPoints(caucion.tna)}${cierreCaucion ? '. ' + cierreCaucion : ''}${caucion.days !== scenario.plazo ? '. No hay caución al plazo exacto: se usa esta TNA sobre los días del cheque.' : '.'}`
+        : `Respaldo cargado, balde de ${caucion.days} días, TNA ${formatPercentPoints(caucion.tna)}. ${cierreCaucion || 'BYMA no trajo una curva en esta carga'}${caucion.days !== scenario.plazo ? '. No coincide con el plazo del cheque: se usa esta TNA sobre esos días.' : '.'}`)
   }));
 
   const pfRef = macroPlazoFijoRef(scenario.monto, scenario.plazo);
@@ -2331,6 +2428,23 @@ function syncLecapHorizonUI(pick) {
       : 'border-slate-700 bg-slate-900 text-slate-300';
     return `<button type="button" data-letra="${escapeHtml(letter.ticker)}" onclick="selectLecapLetra('${escapeHtml(letter.ticker)}')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border ${cls}">${escapeHtml(letter.ticker)} · ${escapeHtml(vto)} · ${letter.diasHoy}d</button>`;
   }).join('');
+}
+
+// Plazo fijo del instrumento: promedio BCRA a 30 días (depositos30Dias).
+// El tramo de Banco Macro queda en la comparación contra la letra.
+function bcraPlazoFijoRef() {
+  const details = (ZETA_CONFIG.marketRates && ZETA_CONFIG.marketRates.plazoFijoDetails) || {};
+  const tna = Number(ZETA_CONFIG.marketRates && ZETA_CONFIG.marketRates.plazoFijoTNA);
+  const fecha = formatIsoDateAr(details.fecha);
+  const live = details.fuente === 'bcra' && isFinite(tna);
+  return {
+    tna: tna,
+    live: live,
+    fecha: fecha,
+    label: live
+      ? `BCRA depósitos 30 días${fecha ? ' · ' + fecha : ''}`
+      : 'referencia'
+  };
 }
 
 // Plazo fijo de referencia: Banco Macro según monto (y plazo, mínimo 30 días).

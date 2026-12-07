@@ -9,6 +9,8 @@
  * el de la consulta del 28/10/2026 (dos calculadoras de terceros coincidían).
  * No está confirmado con la Secretaría de Finanzas. Sin precio en vivo se
  * muestra esa foto, con su fecha, y no se la presenta como cotización de hoy.
+ * Una letra con vencimiento en o antes de la liquidación no entra, ni en la
+ * foto ni con precio vivo. Los días se cuentan desde esa liquidación.
  */
 
 var BCRA_SERIES = [
@@ -160,6 +162,21 @@ function snapshotLecapLetter(flow) {
   };
 }
 
+function chequeSettlementIso(source) {
+  if (source && source.settlement) return source.settlement;
+  var now = source && source.now ? new Date(source.now) : new Date();
+  var calendar = null;
+  if (typeof quoteCalendar === 'function') calendar = quoteCalendar(now);
+  else if (typeof require === 'function') {
+    try {
+      calendar = require('./lecap-yields.js').quoteCalendar(now);
+    } catch (error) {
+      calendar = null;
+    }
+  }
+  return calendar && calendar.settlement ? calendar.settlement : null;
+}
+
 function buildChequeLecapQuotes(input) {
   var source = input || {};
   var flows = source.flows || CHEQUE_LECAP_FLOWS;
@@ -175,15 +192,16 @@ function buildChequeLecapQuotes(input) {
     };
   });
 
-  var settlement = source.settlement || null;
+  var settlement = chequeSettlementIso(source);
   var letters = [];
   var liveCount = 0;
   var staleCount = 0;
   flows.forEach(function (flow) {
+    var dias = settlement ? chequeDaysBetween(settlement, flow.vencimiento) : null;
+    // Vencida el día de liquidación o antes: no entra en ninguna rama.
+    if (settlement && !(dias > 0)) return;
     var live = priceByTicker[String(flow.ticker).toUpperCase()];
-    if (live && settlement) {
-      var dias = chequeDaysBetween(settlement, flow.vencimiento);
-      if (!(dias > 0)) return;
+    if (live && dias > 0) {
       var y = yieldFromPayoff(live.precio, flow.pagoFinal, dias);
       if (!y) return;
       liveCount += 1;
@@ -204,7 +222,11 @@ function buildChequeLecapQuotes(input) {
       return;
     }
     staleCount += 1;
-    letters.push(snapshotLecapLetter(flow));
+    var letter = snapshotLecapLetter(flow);
+    // La TNA de la foto se conserva (es la observada ese día). Los días, no:
+    // se cuentan desde la liquidación de ahora.
+    if (dias > 0) letter.dias = dias;
+    letters.push(letter);
   });
 
   var status = 'cargado';

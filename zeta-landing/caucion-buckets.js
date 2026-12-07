@@ -21,16 +21,30 @@ function finiteOrNull(value) {
   return isFinite(n) ? n : null;
 }
 
-function tnaPointsFromBymaRow(row) {
-  if (!row) return null;
+function decimalFromBymaLive(row) {
   var trade = finiteOrNull(row.trade);
   var vwap = finiteOrNull(row.vwap);
   var bid = finiteOrNull(row.bidPrice);
   var offer = finiteOrNull(row.offerPrice);
-  var decimal = null;
-  if (trade != null && trade > 0) decimal = trade;
-  else if (vwap != null && vwap > 0) decimal = vwap;
-  else if (bid != null && bid > 0 && offer != null && offer > 0) decimal = (bid + offer) / 2;
+  if (trade != null && trade > 0) return trade;
+  if (vwap != null && vwap > 0) return vwap;
+  if (bid != null && bid > 0 && offer != null && offer > 0) return (bid + offer) / 2;
+  return null;
+}
+
+function decimalFromBymaPrevious(row) {
+  var prev = finiteOrNull(row.previousClosingPrice);
+  var close = finiteOrNull(row.closingPrice);
+  var settle = finiteOrNull(row.previousSettlementPrice);
+  if (prev != null && prev > 0) return prev;
+  if (close != null && close > 0) return close;
+  if (settle != null && settle > 0) return settle;
+  return null;
+}
+
+function tnaPointsFromBymaRow(row, mode) {
+  if (!row) return null;
+  var decimal = mode === 'previous' ? decimalFromBymaPrevious(row) : decimalFromBymaLive(row);
   if (decimal == null) return null;
   var points = decimal * 100;
   if (points < 5 || points > 80) return null;
@@ -90,13 +104,14 @@ function bucketCaucionQuotes(quotes, fallback) {
   return { caucionByDays: out, filledBuckets: filled };
 }
 
-function quotesFromBymaRows(rows) {
+function quotesFromBymaRows(rows, options) {
+  var mode = options && options.mode === 'previous' ? 'previous' : 'live';
   var quotes = [];
   if (!Array.isArray(rows)) return quotes;
   rows.forEach(function (row) {
     if (!row || row.denominationCcy !== 'ARS') return;
     var days = finiteOrNull(row.daysToMaturity);
-    var tna = tnaPointsFromBymaRow(row);
+    var tna = tnaPointsFromBymaRow(row, mode);
     if (days == null || days <= 0 || tna == null) return;
     quotes.push({
       days: days,
@@ -105,6 +120,60 @@ function quotesFromBymaRows(rows) {
     });
   });
   return quotes;
+}
+
+function caucionSessionDate(rows) {
+  var best = null;
+  (rows || []).forEach(function (row) {
+    var raw = row && (row.fechaOperacion || row.fecha || row.date);
+    var match = /^(\d{4}-\d{2}-\d{2})/.exec(String(raw || ''));
+    if (!match) return;
+    if (!best || match[1] > best) best = match[1];
+  });
+  return best;
+}
+
+// Último cierre que se pudo leer, rueda BYMA del 04/12/2026.
+// TNA de cierre (última operación), no el promedio ponderado por monto.
+// Fuente: LaRueda /datos/cauciones/ (esa página sigue mostrando la rueda
+// cuando BYMA y ArgentinaDatos devuelven []). El gráfico de
+// CAUCION-PESOS-7D cierra 15,1 ese día; el 03/12 había cerrado 25,0.
+// Los montos coinciden con el panel público de IOL de esa fecha.
+// Es el último recurso: si hay una rueda más nueva, no se usa.
+var CAUCION_LAST_RESORT_QUOTES = [
+  { days: 5, tna: 18.0, volume: 6613458211535 },
+  { days: 6, tna: 14.0, volume: 19363321955 },
+  { days: 7, tna: 15.1, volume: 77404829142 },
+  { days: 10, tna: 17.1, volume: 9085865456 },
+  { days: 11, tna: 16.0, volume: 1915426238 },
+  { days: 12, tna: 18.0, volume: 1143019412 },
+  { days: 13, tna: 17.5, volume: 1869056375 },
+  { days: 14, tna: 20.1, volume: 7327380821 },
+  { days: 17, tna: 20.0, volume: 2780090687 },
+  { days: 18, tna: 17.5, volume: 142906779 },
+  { days: 19, tna: 18.6, volume: 183860814 },
+  { days: 24, tna: 21.5, volume: 1127374539 },
+  { days: 25, tna: 22.5, volume: 349831105 },
+  { days: 26, tna: 19.0, volume: 310683877 },
+  { days: 31, tna: 20.0, volume: 8973624033 },
+  { days: 32, tna: 19.0, volume: 363927076 },
+  { days: 33, tna: 23.6, volume: 109911681 },
+  { days: 34, tna: 22.5, volume: 170313645 },
+  { days: 35, tna: 22.2, volume: 373104508 }
+];
+
+function caucionLastResort() {
+  var quotes = CAUCION_LAST_RESORT_QUOTES.map(function (quote) {
+    return { days: quote.days, tna: quote.tna, volume: quote.volume, fuente: 'config' };
+  });
+  var curve = bucketCaucionQuotes(quotes, {});
+  return {
+    fecha: '2026-12-04',
+    fuente: 'referencia',
+    vivo: false,
+    quotes: quotes,
+    caucionByDays: curve.caucionByDays
+  };
 }
 
 function quotesFromArgentinaDatosRows(rows) {
@@ -126,6 +195,8 @@ if (typeof module !== 'undefined' && module.exports) {
     tnaPointsFromBymaRow: tnaPointsFromBymaRow,
     bucketCaucionQuotes: bucketCaucionQuotes,
     quotesFromBymaRows: quotesFromBymaRows,
-    quotesFromArgentinaDatosRows: quotesFromArgentinaDatosRows
+    quotesFromArgentinaDatosRows: quotesFromArgentinaDatosRows,
+    caucionSessionDate: caucionSessionDate,
+    caucionLastResort: caucionLastResort
   };
 }
