@@ -355,6 +355,14 @@ test('sin ask se usa el último y se marca la fuente', () => {
   assert.equal(merged.S30N6.priceField, 'ultimo');
 });
 
+test('el 7/12/2026 no hubo rueda: el último cierre es el viernes 4/12', () => {
+  const cal = quoteCalendar(new Date('2026-12-07T21:56:00.000Z'));
+  assert.equal(cal.artDate, '2026-12-07');
+  assert.equal(cal.tradeDate, '2026-12-04');
+  assert.equal(cal.marketOpen, false);
+  assert.equal(cal.settlement, '2026-12-09');
+});
+
 test('el respaldo LECAP ya no trae S30O6 vencida', () => {
   const { LECAP_CONFIG_FALLBACK } = require('./lecap-yields.js');
   assert.ok(!LECAP_CONFIG_FALLBACK.some((l) => l.ticker === 'S30O6'));

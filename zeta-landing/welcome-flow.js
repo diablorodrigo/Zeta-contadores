@@ -8,12 +8,22 @@
   var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   function money(n) { return '$' + Math.round(n).toLocaleString('es-AR'); }
   function pct(n) { return Number(n).toLocaleString('es-AR', { maximumFractionDigits: 2 }); }
+  function cierreCaucion() {
+    var d = (typeof ZETA_CONFIG !== 'undefined' && ZETA_CONFIG.marketRates && ZETA_CONFIG.marketRates.caucionDetails) || {};
+    if (d.vivo) return '';
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d.fecha || '');
+    if (!m) return d.fuente === 'byma' ? '' : 'referencia';
+    var fecha = m[3] + '/' + m[2] + '/' + m[1];
+    return d.fuente === 'referencia' ? 'Referencia: último cierre ' + fecha : 'Último cierre ' + fecha;
+  }
   function rates() {
     var r = (typeof ZETA_CONFIG !== 'undefined' && ZETA_CONFIG.marketRates) || {};
     var lecap = r.lecapDetails || {};
+    var cierre = cierreCaucion();
+    var corto = (cierre.match(/(\d{2}\/\d{2}\/\d{4})/) || [])[1];
     var list = [
       { name: 'Plazo fijo', tna: Number(r.plazoFijoTNA) },
-      { name: 'Caución 30 días', tna: Number((r.caucionByDays || {})[30] || r.defaultCaucionTNA) },
+      { name: 'Caución 30 días', tna: Number((r.caucionByDays || {})[30] || r.defaultCaucionTNA), note: corto ? 'cierre ' + corto : cierre },
       { name: 'LECAP ' + (lecap.ticker || ''), tna: Number(r.lecapTNA), vto: lecap.vencimiento }
     ];
     return list.filter(function (o) { return isFinite(o.tna) && o.tna > 0; });
@@ -53,7 +63,7 @@
       el('rect', { x: cardX, y: cardY, width: cw, height: 84, rx: 16, class: 'card' }, svg);
       var a = el('text', { x: cardX + 20, y: cardY + 28, class: 'lbl' }, svg); a.textContent = o.name.trim() + ' · ' + pct(o.tna) + '% TNA';
       var v = el('text', { x: cardX + 20, y: cardY + 58, class: 'val' }, svg);
-      var s = el('text', { x: cardX + 20, y: cardY + 75, class: 'sm' }, svg); s.textContent = 'interés en 30 días · Ejemplo';
+      var s = el('text', { x: cardX + 20, y: cardY + 75, class: 'sm' }, svg); s.textContent = o.note || 'interés en 30 días · Ejemplo';
       var target = EXAMPLE * o.tna / 100 * 30 / 365;
       var dots = [];
       if (!reduce) for (var k = 0; k < 6; k++) dots.push(el('circle', { r: 3.5 + (o.tna - minT) * 0.8, class: 'dot' }, svg));
@@ -82,9 +92,12 @@
       : state.origin === 'cache' ? 'Tasas de /api/rates guardadas en este equipo (BCRA, BYMA, Data912, ArgentinaDatos)'
       : 'No se pudieron traer tasas en vivo: se muestran valores de respaldo cargados en la herramienta';
     var lecap = opts.filter(function (o) { return o.vto; })[0];
+    var cierre = cierreCaucion();
     return origin + (when ? ', consultadas ' + when : '') + '. ' +
       (lecap ? 'LECAP con vencimiento ' + lecap.vto + '. ' : '') +
-      'Plazo fijo: promedio BCRA a 30 días. Interés = monto × TNA × 30/365, antes de comisiones e impuestos. Montos de ejemplo. No es recomendación de inversión.';
+      'Plazo fijo: promedio BCRA a 30 días. ' +
+      (cierre ? 'Caución: ' + cierre + '. ' : '') +
+      'Interés = monto × TNA × 30/365, antes de comisiones e impuestos. Montos de ejemplo. No es recomendación de inversión.';
   }
   document.addEventListener('zeta:rates', function (ev) {
     var d = ev.detail || {};

@@ -65,6 +65,10 @@ var BYMA_CLOSED = {
   '2026-11-09': 1,
   '2026-11-10': 1,
   '2026-11-23': 1,
+  // 7/12/2026 fue puente (Inmaculada el 8). No hubo rueda: la serie diaria
+  // de GGAL en BYMA corta el viernes 4/12. Antes figuraba solo como día
+  // sin liquidación, y el calendario tomaba el lunes como sesión.
+  '2026-12-07': 1,
   '2026-12-08': 1,
   '2026-12-25': 1,
   '2026-12-31': 1,
@@ -75,7 +79,6 @@ var BYMA_NO_SETTLEMENT = {
   '2026-03-23': 1,
   '2026-07-10': 1,
   '2026-11-06': 1,
-  '2026-12-07': 1,
   '2026-12-24': 1
 };
 

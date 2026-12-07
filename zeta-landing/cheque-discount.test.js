@@ -119,11 +119,12 @@ test('la TNA de la foto de letras reproduce lecap_tir y sin precio queda fechada
     assert.equal(Math.round(y.tea * 100) / 100, flow.tea);
   });
 
-  const stale = buildChequeLecapQuotes({});
+  const stale = buildChequeLecapQuotes({ settlement: '2026-10-29' });
   assert.equal(stale.status, 'cargado');
   assert.equal(stale.stale, true);
   assert.equal(stale.asOf, '2026-10-28');
   assert.equal(stale.letters.length, CHEQUE_LECAP_FLOWS.length);
+  assert.equal(stale.letters[0].dias, CHEQUE_LECAP_FLOWS[0].dias);
   assert.match(stale.flujoNota, /Secretaría de Finanzas/);
 
   const live = buildChequeLecapQuotes({
@@ -138,6 +139,35 @@ test('la TNA de la foto de letras reproduce lecap_tir y sin precio queda fechada
   const other = live.letters.find((letter) => letter.ticker === 'S29E7');
   assert.equal(other.fuente, 'cargado');
   assert.equal(other.stale, true);
+  assert.equal(other.dias, 92);
+});
+
+test('una letra ya vencida no entra y los días salen de la liquidación', () => {
+  const { quoteCalendar } = require('./lecap-yields.js');
+  const quotes = buildChequeLecapQuotes({
+    settlement: '2026-12-09',
+    data912Rows: [{ symbol: 'S30N6', c: 127.25, v: 10 }, { symbol: 'T15E7', c: 152.948, v: 4 }]
+  });
+  const tickers = quotes.letters.map((letter) => letter.ticker);
+  assert.equal(tickers.includes('S30O6'), false);
+  assert.equal(tickers.includes('S13N6'), false);
+  assert.equal(tickers.includes('S30N6'), false);
+  const t15 = quotes.letters.find((letter) => letter.ticker === 'T15E7');
+  assert.equal(t15.fuente, 'data912');
+  assert.equal(t15.dias, 37);
+  assert.equal(t15.stale, false);
+  const foto = quotes.letters.find((letter) => letter.ticker === 'S29E7');
+  assert.equal(foto.fuente, 'cargado');
+  assert.equal(foto.dias, 51);
+  assert.equal(foto.tna, 25.50);
+  assert.equal(quotes.liquidacion, '2026-12-09');
+
+  const calendar = quoteCalendar(new Date('2026-12-07T21:56:00.000Z'));
+  const desdeHoy = buildChequeLecapQuotes({ now: '2026-12-07T21:56:00.000Z' });
+  desdeHoy.letters.forEach((letter) => {
+    assert.ok(letter.dias > 0, letter.ticker);
+    assert.ok(letter.vencimiento > calendar.settlement, letter.ticker);
+  });
 });
 
 test('descontar a la TNA del ejemplo es más caro que esperar en caución o plazo fijo', () => {

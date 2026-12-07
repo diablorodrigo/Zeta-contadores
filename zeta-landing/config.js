@@ -37,24 +37,24 @@ const ZETA_CONFIG = {
   },
 
   // TASAS DE RESPALDO. La caución en vivo sale de BYMA (ver api/rates.js).
-  // Si BYMA no responde, estos cinco plazos siguen siendo editables a mano
-  // y el instrumento Caución usa el del horizonte elegido (3/7/10/15/30).
-  // ArgentinaDatos /cauciones/ars suele devolver [] (snapshot IOL vacío): no
-  // es la fuente primaria.
+  // Si no hay rueda, queda el último cierre que se pudo leer: 04/12/2026.
+  // Los cinco plazos siguen siendo editables a mano. ArgentinaDatos
+  // /cauciones/ars devuelve [] cuando no hay títulos.
   marketRates: {
-    // Referencia: último cierre 30/10/2026 (ArgentinaDatos, snapshot IOL). Sin
-    // plazos exactos 7/10/15/30: 3d 21,0; 5-6d 20,5; 12d 20,1; 14d 19,2;
-    // 28d 20,7; 31d 22,8; 60d 20,0. Los baldes toman el plazo más cercano,
-    // como el código en vivo (30 -> 31d, 22,8%).
+    // Referencia: último cierre 04/12/2026, TNA de cierre BYMA (última
+    // operación). No hubo plazo de 1 a 4 días (puente del 7 y feriado del 8):
+    // 5d 18,0; 7d 15,1; 10d 17,1; 14d 20,1; 31d 20,0. Los baldes toman el
+    // plazo más cercano, como el código en vivo. Mismos números que
+    // caucionLastResort() en caucion-buckets.js.
     caucionByDays: {
-      3: 21.0,
-      7: 20.5,
-      10: 20.1,
-      15: 19.2,
-      30: 22.8
+      3: 18.0,
+      7: 15.1,
+      10: 17.1,
+      15: 20.1,
+      30: 20.0
     },
-    caucionDetails: { fuente: "referencia", fecha: "2026-10-30" },
-    defaultCaucionTNA: 21.5,
+    caucionDetails: { fuente: "referencia", fecha: "2026-12-04", vivo: false },
+    defaultCaucionTNA: 20.0,
     plazoFijoTNA: 19.5, // Referencia: Banco Macro vigente 30-59 días, 19,5% (< $5M) / 20% (>= $5M)
     // Respaldo ("referencia") si Data912 y BYMA no traen precio. Cierre del
     // 30/10/2026, Data912, precio ask, liquidación 02/11. Referencia S30N6
