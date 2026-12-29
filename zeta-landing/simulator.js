@@ -2059,10 +2059,16 @@ function renderChequeExperience() {
     ].join('');
   }
 
-  setText('cheque-hero-cft', formatMoneyARS(scenario.zeta.montoRecibido));
+  const bankWins = scenario.winner === 'banco';
+  const heroQuote = bankWins ? scenario.bank : scenario.zeta;
+  const heroFci = !!(heroQuote && heroQuote.cobroFciMoneyMarket);
+  setText('cheque-hero-kicker', bankWins
+    ? `Líquido a cobrar con ${scenario.bankLabel}`
+    : 'Líquido a cobrar con Zeta');
+  setText('cheque-hero-cft', formatMoneyARS(heroQuote.montoRecibido));
   const fci = !!(scenario.zeta && scenario.zeta.cobroFciMoneyMarket);
   let subtitle = 'Propuesta Zeta, después de los costos cargados.';
-  if (scenario.winner === 'banco') {
+  if (bankWins) {
     subtitle = `${scenario.bankLabel} deja más líquido con las tasas y los costos cargados.`;
   } else if (scenario.winner === 'empate') {
     subtitle = 'Las dos puntas dejan un líquido parecido, después de los costos cargados.';
@@ -2071,9 +2077,9 @@ function renderChequeExperience() {
     subtitle += ' En esta simulación el impuesto al cheque quedó en cero porque el cobro va a un FCI money market a 1 día. A confirmar: no es una exención definitiva.';
   }
   setText('cheque-hero-subtitle', subtitle);
-  setText('cheque-hero-rates', fci
-    ? `TNA sin impuesto ${formatPercentPoints(scenario.zeta.tnaSinIcdbPct)} · TNA con impuesto ${formatPercentPoints(scenario.zeta.tnaConIcdbPct)} (no aplicada)`
-    : `TNA ${formatPercentPoints(scenario.zeta.tnaCostoPct)} · TEA ${formatPercentPoints(scenario.zeta.teaCostoPct)}`);
+  setText('cheque-hero-rates', heroFci
+    ? `TNA sin impuesto ${formatPercentPoints(heroQuote.tnaSinIcdbPct)} · TNA con impuesto ${formatPercentPoints(heroQuote.tnaConIcdbPct)} (no aplicada)`
+    : `TNA ${formatPercentPoints(heroQuote.tnaCostoPct)} · TEA ${formatPercentPoints(heroQuote.teaCostoPct)}`);
   setText('cheque-winner-badge', scenario.conviene === 'Empate' || scenario.conviene === 'No comparable'
     ? scenario.conviene
     : `Conviene ${scenario.conviene}`);
@@ -2081,6 +2087,16 @@ function renderChequeExperience() {
   setText('cheque-hero-zeta', formatMoneyARS(scenario.zeta.montoRecibido));
   setText('cheque-hero-bank-label', `Recibe con ${scenario.bankLabel}`);
   setText('cheque-hero-bank', formatMoneyARS(scenario.bank.montoRecibido));
+  const zetaHero = document.getElementById('cheque-hero-zeta');
+  const bankHero = document.getElementById('cheque-hero-bank');
+  if (zetaHero) {
+    zetaHero.classList.toggle('text-emerald-400', !bankWins);
+    zetaHero.classList.toggle('text-slate-200', bankWins);
+  }
+  if (bankHero) {
+    bankHero.classList.toggle('text-emerald-400', bankWins);
+    bankHero.classList.toggle('text-slate-200', !bankWins);
+  }
 
   const delta = scenario.zeta.montoRecibido - scenario.bank.montoRecibido;
   const deltaEl = document.getElementById('cheque-hero-delta');

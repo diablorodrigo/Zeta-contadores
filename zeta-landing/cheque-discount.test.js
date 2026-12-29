@@ -171,6 +171,9 @@ test('noviembre 2026 deja las tres TNA MAV y un promedio ponderado por volumen',
   assert.match(html, /No garantizado/);
   assert.doesNotMatch(html, /septiembre 2026/);
   assert.doesNotMatch(html, /Banco Macro/);
+  const sim = fs.readFileSync(path.join(__dirname, 'simulator.js'), 'utf8');
+  assert.match(sim, /Líquido a cobrar con \$\{scenario\.bankLabel\}/);
+  assert.match(html, /id="cheque-hero-kicker"/);
 });
 
 test('a 60 días el no garantizado puede quedar más caro que el promedio bancario', () => {
