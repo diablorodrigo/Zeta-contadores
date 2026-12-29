@@ -22,7 +22,7 @@
  *    ventana de 7 días corridos. Si falla, queda el respaldo de este archivo.
  * 6. Tasa corporativa en dólares (5% fija).
  * 7. Referencias del descuento de cheques: series BCRA v4.0 (sin clave) y
- *    TNA/TEA de LECAP/Boncap con precio Data912 y pago final de terceros.
+ *    TNA/TEA de LECAP/Boncap con precio Data912 y pago final contractual.
  *    Si el BCRA o Data912 no responden, la respuesta trae la última foto
  *    fechada. Las tasas de cheques de septiembre no salen de esta función.
  *
@@ -91,25 +91,25 @@ export default async function handler(req, res) {
     plazoFijoTNA: 19.5,
     plazoFijoDetails: { fuente: 'referencia', fecha: null },
     // Respaldo ("referencia") si Data912 y BYMA no traen precio. Cierre del
-    // 30/10/2026, Data912, precio ask, liquidación 02/11. Referencia S30N6
-    // (28 días): TNA 23,08%, TEA 25,71%, TEM de mercado 1,90% (la de emisión
-    // es 2,30%). Paga 129,89 cada 100 nominales el 30/11/2026.
-    lecapTNA: 23.08,
+    // 29/12/2026, Data912, precio ask, liquidación 30/12. Referencia S29E7
+    // (30 días): TNA 24,68%, TEA 27,67%, TEM de mercado 2,03% (la de emisión
+    // es 2,25%). Paga 111,68 cada 100 nominales el 29/01/2027.
+    lecapTNA: 24.68,
     lecapDetails: {
-      ticker: "S30N6",
-      maturity: "2026-11-30",
-      vencimiento: "30/11/2026",
-      nombre: "LECAP Vto. 30/11/2026",
-      diasAlVencimiento: 28,
-      settlement: "2026-11-02",
-      precio: 127.63,
+      ticker: "S29E7",
+      maturity: "2027-01-29",
+      vencimiento: "29/01/2027",
+      nombre: "LECAP Vto. 29/01/2027",
+      diasAlVencimiento: 30,
+      settlement: "2026-12-30",
+      precio: 109.46,
       precioFuente: "ask",
-      payoffPor100: 129.89,
-      temPct: 2.30,
-      temMercado: 1.90,
-      tna: 23.08,
-      tea: 25.71,
-      tir: 25.71,
+      payoffPor100: 111.68,
+      temPct: 2.25,
+      temMercado: 2.03,
+      tna: 24.68,
+      tea: 27.67,
+      tir: 27.67,
       fuente: "config"
     },
     lecaps: [],

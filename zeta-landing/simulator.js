@@ -1550,8 +1550,8 @@ function renderComparisonTable(currentRendimiento) {
   const pfEligible = currentPlazo >= 30;
   const pfRef = bcraPlazoFijoRef();
   const yieldPlazoFijo = Math.round(currentCapital * (pfRef.tna / 100) * (currentPlazo / 365));
-  const lecapTicker = letter ? letter.ticker : (rates.lecapDetails?.ticker || "S30N6");
-  const lecapVto = letter ? (letter.vencimiento || "") : (rates.lecapDetails?.vencimiento || "30/11/2026");
+  const lecapTicker = letter ? letter.ticker : (rates.lecapDetails?.ticker || "S29E7");
+  const lecapVto = letter ? (letter.vencimiento || "") : (rates.lecapDetails?.vencimiento || "29/01/2027");
   const lecapDayNote = lecapDays === currentPlazo
     ? `${lecapDays} días`
     : `${lecapDays} días hasta el vencimiento`;
@@ -2123,13 +2123,13 @@ function renderChequeWait(scenario) {
   const lecaps = (ZETA_CONFIG.marketRates && ZETA_CONFIG.marketRates.chequeLecaps) || null;
   const letters = (lecaps && lecaps.letters) || [];
   const letter = typeof pickClosestByDays === 'function' ? pickClosestByDays(scenario.plazo, letters) : null;
-  const flujo = (lecaps && lecaps.flujoNota) || 'Los pagos finales no están confirmados con la Secretaría de Finanzas.';
+  const flujo = (lecaps && lecaps.flujoNota) || 'Los pagos finales salen de la TEM de licitación de la Secretaría de Finanzas.';
   const lecapStatus = !lecaps
     ? 'Sin letras cargadas.'
     : (lecaps.status === 'data912'
-      ? 'Precio Data912. El pago final sigue sin confirmación oficial.'
+      ? 'Precio Data912. El pago final es el contractual de cada letra.'
       : (lecaps.status === 'mixto'
-        ? `Data912 no trajo precio para todas. Las que faltan quedan con la foto del ${formatIsoDateAr(lecaps.asOf || '2026-10-28')}.`
+        ? `Data912 no trajo precio para todas. Las que faltan quedan con la foto del ${formatIsoDateAr(lecaps.asOf || '2026-12-29')}.`
         : `Data912 no respondió. Último valor cargado${lecaps.asOf ? ' el ' + formatIsoDateAr(lecaps.asOf) : ''}.`));
   rows.push(renderWaitAlternative({
     title: letter ? `LECAP/Boncap ${letter.ticker}` : 'LECAP/Boncap',
@@ -2247,7 +2247,7 @@ function activeLecapLetter() {
     return { ticker: letter.ticker, vencimiento: letter.vencimiento || '', tna: Number(letter.tna), dias: Number(letter.dias || letter.diasHoy), diasHoy: letter.diasHoy, temMercado: letter.temMercado, precioFuente: letter.precioFuente };
   }
   const details = rates.lecapDetails || {};
-  return { ticker: details.ticker || 'S30N6', vencimiento: details.vencimiento || '', tna: Number(rates.lecapTNA), dias: letraDaysFromConfig() };
+  return { ticker: details.ticker || 'S29E7', vencimiento: details.vencimiento || '', tna: Number(rates.lecapTNA), dias: letraDaysFromConfig() };
 }
 
 function letraDaysFromConfig() {

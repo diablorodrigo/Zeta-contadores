@@ -30,7 +30,12 @@ test('el payoff contractual redondeado coincide con el flujo publicado', () => {
     ['S30O6', 2.55, '2025-10-31', '2026-10-30', 135.28],
     ['S13N6', 2.10, '2026-06-30', '2026-11-13', 109.65],
     ['S30N6', 2.30, '2025-12-15', '2026-11-30', 129.89],
-    ['S29E7', 2.25, '2026-08-31', '2027-01-29', 111.68]
+    ['S29E7', 2.25, '2026-08-31', '2027-01-29', 111.68],
+    ['S16F7', 2.20, '2026-11-30', '2027-02-16', 105.67],
+    ['S26F7', 2.10, '2026-10-30', '2027-02-26', 108.37],
+    ['S16A7', 2.36, '2026-12-15', '2027-04-16', 109.86],
+    ['S16L7', 2.50, '2026-11-30', '2027-07-16', 120.44],
+    ['S31G7', 2.60, '2026-12-15', '2027-08-31', 124.49]
   ];
   cases.forEach(([ticker, tem, issue, maturity, cents]) => {
     const exact = payoffExactFromTem(tem, issue, maturity);
@@ -230,10 +235,13 @@ test('un plazo mayor a la última letra no se compara como si esa letra lo cubri
 });
 
 test('una letra ya vencida se descarta aunque el respaldo le deje días positivos', () => {
-  const menu = tradableLecaps(LECAP_CONFIG_FALLBACK, '2026-11-01');
+  const menu = tradableLecaps(LECAP_CONFIG_FALLBACK, '2026-12-29');
   assert.ok(menu.every((letter) => letter.ticker !== 'S30O6'));
-  assert.equal(menu[0].ticker, 'S13N6');
-  assert.equal(menu[0].diasHoy, 12);
+  assert.ok(menu.every((letter) => letter.ticker !== 'S13N6'));
+  assert.ok(menu.every((letter) => letter.ticker !== 'S30N6'));
+  assert.equal(menu[0].ticker, 'S29E7');
+  assert.equal(menu[0].diasHoy, 31);
+  assert.deepEqual(menu.map((letter) => letter.ticker), ['S29E7', 'S16F7', 'S26F7', 'S16A7', 'S16L7', 'S31G7']);
 
   const pick = pickLecapForPlazo(MENU_LETTERS, 10, { today: MENU_TODAY, ticker: 'S31L5' });
   assert.equal(pick.manual, false);
@@ -363,8 +371,52 @@ test('el 7/12/2026 no hubo rueda: el último cierre es el viernes 4/12', () => {
   assert.equal(cal.settlement, '2026-12-09');
 });
 
-test('el respaldo LECAP ya no trae S30O6 vencida', () => {
-  const { LECAP_CONFIG_FALLBACK } = require('./lecap-yields.js');
-  assert.ok(!LECAP_CONFIG_FALLBACK.some((l) => l.ticker === 'S30O6'));
-  assert.equal(LECAP_CONFIG_FALLBACK.find((l) => l.ticker === 'S30N6').precio, 127.63);
+test('el respaldo LECAP ya no trae letras vencidas y cubre las vigentes al 29/12/2026', () => {
+  const { LECAP_CONFIG_FALLBACK, LECAP_VERIFIED_TERMS } = require('./lecap-yields.js');
+  ['S30O6', 'S13N6', 'S30N6'].forEach((ticker) => {
+    assert.ok(!LECAP_CONFIG_FALLBACK.some((l) => l.ticker === ticker), ticker);
+  });
+  assert.deepEqual(
+    LECAP_CONFIG_FALLBACK.map((l) => l.ticker),
+    ['S29E7', 'S16F7', 'S26F7', 'S16A7', 'S16L7', 'S31G7']
+  );
+  assert.equal(LECAP_CONFIG_FALLBACK.find((l) => l.ticker === 'S29E7').precio, 109.46);
+  assert.equal(LECAP_CONFIG_FALLBACK.find((l) => l.ticker === 'S29E7').tna, 24.68);
+  assert.equal(LECAP_VERIFIED_TERMS.S16A7.temPct, 2.36);
+  assert.equal(LECAP_VERIFIED_TERMS.S31G7.temPct, 2.60);
+});
+
+test('sin ficha, las LECAP nuevas entran con la TEM de licitación y el payoff publicado', () => {
+  const rows = [
+    { symbol: 'S29E7', c: 109.381, v: 1, px_bid: 109.381, px_ask: 109.46 },
+    { symbol: 'S16F7', c: 102.175, v: 1, px_bid: 102.172, px_ask: 102.175 },
+    { symbol: 'S26F7', c: 104.03, v: 1, px_bid: 104.011, px_ask: 104.03 },
+    { symbol: 'S16A7', c: 101.83, v: 1, px_bid: 101.79, px_ask: 101.83 },
+    { symbol: 'S16L7', c: 104.10, v: 1, px_bid: 104.081, px_ask: 104.10 },
+    { symbol: 'S31G7', c: 103.29, v: 1, px_bid: 103.23, px_ask: 103.29 },
+    { symbol: 'X29E7', c: 108.477, v: 1, px_bid: 108.46, px_ask: 108.477 },
+    { symbol: 'T15E7', c: 159.31, v: 1, px_bid: 159.31, px_ask: 159.40 }
+  ];
+  const curve = buildLecapCurve({
+    now: new Date('2026-12-29T21:00:00.000Z'),
+    data912Rows: rows,
+    bymaRows: [],
+    fichas: {}
+  });
+  assert.ok(curve);
+  assert.deepEqual(
+    curve.letters.map((letter) => letter.ticker),
+    ['S29E7', 'S16F7', 'S26F7', 'S16A7', 'S16L7', 'S31G7']
+  );
+  const byTicker = Object.fromEntries(curve.letters.map((letter) => [letter.ticker, letter]));
+  assert.equal(byTicker.S16A7.payoffPor100, 109.86);
+  assert.equal(byTicker.S16A7.temPct, 2.36);
+  assert.equal(byTicker.S16A7.temSource, 'tem_verificada');
+  assert.equal(byTicker.S31G7.payoffPor100, 124.49);
+  assert.equal(byTicker.S31G7.maturity, '2027-08-31');
+  assert.equal(curve.reference.ticker, 'S29E7');
+  const tnas = curve.letters.map((letter) => letter.tna);
+  tnas.forEach((tna) => {
+    assert.ok(tna > 20 && tna < 35, String(tna));
+  });
 });

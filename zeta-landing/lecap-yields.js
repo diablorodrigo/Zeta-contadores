@@ -20,10 +20,12 @@
  * número, se usa la TEM de licitación ya contrastada contra el flujo
  * publicado (Rava / compararbonos / mercadosargentina), no un VN 100.
  *
- *   S30O6  TEM 2,55%  emite 31/10/2025  vence 30/10/2026  paga 135,28
- *   S13N6  TEM 2,10%  emite 30/06/2026  vence 13/11/2026  paga 109,65
- *   S30N6  TEM 2,30%  emite 15/12/2025  vence 30/11/2026  paga 129,89
  *   S29E7  TEM 2,25%  emite 31/08/2026  vence 29/01/2027  paga 111,68
+ *   S16F7  TEM 2,20%  emite 30/11/2026  vence 16/02/2027  paga 105,67
+ *   S26F7  TEM 2,10%  emite 30/10/2026  vence 26/02/2027  paga 108,37
+ *   S16A7  TEM 2,36%  emite 15/12/2026  vence 16/04/2027  paga 109,86
+ *   S16L7  TEM 2,50%  emite 30/11/2026  vence 16/07/2027  paga 120,44
+ *   S31G7  TEM 2,60%  emite 15/12/2026  vence 31/08/2027  paga 124,49
  *
  * TNA y TEA se calculan con el payoff sin redondear (el valor técnico) y
  * el precio con los decimales de la fuente. El día cuenta desde la
@@ -84,11 +86,17 @@ var BYMA_NO_SETTLEMENT = {
 
 // TEM de licitación cuando la ficha de BYMA no trae el porcentaje.
 // El payoff redondeado a centavos reproduce el flujo publicado.
+// Las vencidas quedan para las pruebas históricas; la curva las descarta.
 var LECAP_VERIFIED_TERMS = {
   S30O6: { issue: '2025-10-31', maturity: '2026-10-30', temPct: 2.55 },
   S13N6: { issue: '2026-06-30', maturity: '2026-11-13', temPct: 2.10 },
   S30N6: { issue: '2025-12-15', maturity: '2026-11-30', temPct: 2.30 },
-  S29E7: { issue: '2026-08-31', maturity: '2027-01-29', temPct: 2.25 }
+  S29E7: { issue: '2026-08-31', maturity: '2027-01-29', temPct: 2.25 },
+  S16F7: { issue: '2026-11-30', maturity: '2027-02-16', temPct: 2.20 },
+  S26F7: { issue: '2026-10-30', maturity: '2027-02-26', temPct: 2.10 },
+  S16A7: { issue: '2026-12-15', maturity: '2027-04-16', temPct: 2.36 },
+  S16L7: { issue: '2026-11-30', maturity: '2027-07-16', temPct: 2.50 },
+  S31G7: { issue: '2026-12-15', maturity: '2027-08-31', temPct: 2.60 }
 };
 
 var LECAP_SOURCE_LABEL = {
@@ -99,12 +107,15 @@ var LECAP_SOURCE_LABEL = {
 
 // Respaldo ("referencia") si Data912 y BYMA no traen precio. Mismos números
 // que config.js. El menú descarta la que ya venció. TNA y dias son de la misma
-// liquidación (02/11): la cuenta usa esos días, no los que faltan desde hoy.
+// liquidación (30/12): la cuenta usa esos días, no los que faltan desde hoy.
 var LECAP_CONFIG_FALLBACK = [
-  // Referencia: cierre del 30/10/2026, Data912, precio ask, liquidación 02/11.
-  { ticker: 'S13N6', tna: 22.64, tea: 25.31, tir: 25.31, temMercado: 1.87, dias: 11, settlement: '2026-11-02', maturity: '2026-11-13', vencimiento: '13/11/2026', precio: 108.907, precioFuente: 'ask', payoffPor100: 109.65, temPct: 2.10, fuente: 'config' },
-  { ticker: 'S30N6', tna: 23.08, tea: 25.71, tir: 25.71, temMercado: 1.90, dias: 28, settlement: '2026-11-02', maturity: '2026-11-30', vencimiento: '30/11/2026', precio: 127.63, precioFuente: 'ask', payoffPor100: 129.89, temPct: 2.30, fuente: 'config' },
-  { ticker: 'S29E7', tna: 24.80, tea: 27.23, tir: 27.23, temMercado: 2.00, dias: 88, settlement: '2026-11-02', maturity: '2027-01-29', vencimiento: '29/01/2027', precio: 105.38, precioFuente: 'ask', payoffPor100: 111.68, temPct: 2.25, fuente: 'config' }
+  // Referencia: cierre del 29/12/2026, Data912, precio ask, liquidación 30/12.
+  { ticker: 'S29E7', tna: 24.68, tea: 27.67, tir: 27.67, temMercado: 2.03, dias: 30, settlement: '2026-12-30', maturity: '2027-01-29', vencimiento: '29/01/2027', precio: 109.46, precioFuente: 'ask', payoffPor100: 111.68, temPct: 2.25, fuente: 'config' },
+  { ticker: 'S16F7', tna: 26.01, tea: 29.14, tir: 29.14, temMercado: 2.12, dias: 48, settlement: '2026-12-30', maturity: '2027-02-16', vencimiento: '16/02/2027', precio: 102.175, precioFuente: 'ask', payoffPor100: 105.67, temPct: 2.20, fuente: 'config' },
+  { ticker: 'S26F7', tna: 26.25, tea: 29.33, tir: 29.33, temMercado: 2.14, dias: 58, settlement: '2026-12-30', maturity: '2027-02-26', vencimiento: '26/02/2027', precio: 104.03, precioFuente: 'ask', payoffPor100: 108.37, temPct: 2.10, fuente: 'config' },
+  { ticker: 'S16A7', tna: 26.90, tea: 29.55, tir: 29.55, temMercado: 2.15, dias: 107, settlement: '2026-12-30', maturity: '2027-04-16', vencimiento: '16/04/2027', precio: 101.83, precioFuente: 'ask', payoffPor100: 109.86, temPct: 2.36, fuente: 'config' },
+  { ticker: 'S16L7', tna: 28.94, tea: 30.84, tir: 30.84, temMercado: 2.23, dias: 198, settlement: '2026-12-30', maturity: '2027-07-16', vencimiento: '16/07/2027', precio: 104.10, precioFuente: 'ask', payoffPor100: 120.44, temPct: 2.50, fuente: 'config' },
+  { ticker: 'S31G7', tna: 30.70, tea: 32.22, tir: 32.22, temMercado: 2.32, dias: 244, settlement: '2026-12-30', maturity: '2027-08-31', vencimiento: '31/08/2027', precio: 103.29, precioFuente: 'ask', payoffPor100: 124.49, temPct: 2.60, fuente: 'config' }
 ];
 
 // Diferencia máxima, en días corridos, para tratar el calce como comparable.
@@ -233,8 +244,12 @@ function days30360(issueIso, maturityIso) {
   var issue = /^(\d{4})-(\d{2})-(\d{2})$/.exec(issueIso || '');
   var maturity = /^(\d{4})-(\d{2})-(\d{2})$/.exec(maturityIso || '');
   if (!issue || !maturity) return null;
-  var d1 = Math.min(Number(issue[3]), 30);
-  var d2 = Math.min(Number(maturity[3]), 30);
+  // 30/360 US: el 31 de emisión pasa a 30. El 31 de vencimiento pasa a 30
+  // solo cuando el día de emisión ya es 30. Así S31G7 paga 124,49 y T31Y7 151,56.
+  var d1 = Number(issue[3]);
+  var d2 = Number(maturity[3]);
+  if (d1 === 31) d1 = 30;
+  if (d2 === 31 && d1 >= 30) d2 = 30;
   return (Number(maturity[1]) - Number(issue[1])) * 360
     + (Number(maturity[2]) - Number(issue[2])) * 30
     + (d2 - d1);

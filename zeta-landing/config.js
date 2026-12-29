@@ -57,31 +57,34 @@ const ZETA_CONFIG = {
     defaultCaucionTNA: 20.0,
     plazoFijoTNA: 19.5, // Referencia: Banco Macro vigente 30-59 días, 19,5% (< $5M) / 20% (>= $5M)
     // Respaldo ("referencia") si Data912 y BYMA no traen precio. Cierre del
-    // 30/10/2026, Data912, precio ask, liquidación 02/11. Referencia S30N6
-    // (28 días): TNA 23,08%, TEA 25,71%, TEM de mercado 1,90% (la de emisión
-    // es 2,30%). Paga 129,89 cada 100 nominales el 30/11/2026.
-    lecapTNA: 23.08,
+    // 29/12/2026, Data912, precio ask, liquidación 30/12. Referencia S29E7
+    // (30 días): TNA 24,68%, TEA 27,67%, TEM de mercado 2,03% (la de emisión
+    // es 2,25%). Paga 111,68 cada 100 nominales el 29/01/2027.
+    lecapTNA: 24.68,
     lecapDetails: {
-      ticker: "S30N6",
-      maturity: "2026-11-30",
-      vencimiento: "30/11/2026",
-      nombre: "LECAP Vto. 30/11/2026",
-      diasAlVencimiento: 28,
-      settlement: "2026-11-02",
-      precio: 127.63,
+      ticker: "S29E7",
+      maturity: "2027-01-29",
+      vencimiento: "29/01/2027",
+      nombre: "LECAP Vto. 29/01/2027",
+      diasAlVencimiento: 30,
+      settlement: "2026-12-30",
+      precio: 109.46,
       precioFuente: "ask",
-      payoffPor100: 129.89,
-      temPct: 2.30,
-      temMercado: 1.90,
-      tna: 23.08,
-      tea: 25.71,
-      tir: 25.71,
+      payoffPor100: 111.68,
+      temPct: 2.25,
+      temMercado: 2.03,
+      tna: 24.68,
+      tea: 27.67,
+      tir: 27.67,
       fuente: "config"
     },
     lecaps: [
-      { ticker: "S13N6", tna: 22.64, tea: 25.31, tir: 25.31, temMercado: 1.87, dias: 11, settlement: "2026-11-02", maturity: "2026-11-13", vencimiento: "13/11/2026", precio: 108.907, precioFuente: "ask", payoffPor100: 109.65, fuente: "config" },
-      { ticker: "S30N6", tna: 23.08, tea: 25.71, tir: 25.71, temMercado: 1.90, dias: 28, settlement: "2026-11-02", maturity: "2026-11-30", vencimiento: "30/11/2026", precio: 127.63, precioFuente: "ask", payoffPor100: 129.89, fuente: "config" },
-      { ticker: "S29E7", tna: 24.80, tea: 27.23, tir: 27.23, temMercado: 2.00, dias: 88, settlement: "2026-11-02", maturity: "2027-01-29", vencimiento: "29/01/2027", precio: 105.38, precioFuente: "ask", payoffPor100: 111.68, fuente: "config" }
+      { ticker: "S29E7", tna: 24.68, tea: 27.67, tir: 27.67, temMercado: 2.03, dias: 30, settlement: "2026-12-30", maturity: "2027-01-29", vencimiento: "29/01/2027", precio: 109.46, precioFuente: "ask", payoffPor100: 111.68, fuente: "config" },
+      { ticker: "S16F7", tna: 26.01, tea: 29.14, tir: 29.14, temMercado: 2.12, dias: 48, settlement: "2026-12-30", maturity: "2027-02-16", vencimiento: "16/02/2027", precio: 102.175, precioFuente: "ask", payoffPor100: 105.67, fuente: "config" },
+      { ticker: "S26F7", tna: 26.25, tea: 29.33, tir: 29.33, temMercado: 2.14, dias: 58, settlement: "2026-12-30", maturity: "2027-02-26", vencimiento: "26/02/2027", precio: 104.03, precioFuente: "ask", payoffPor100: 108.37, fuente: "config" },
+      { ticker: "S16A7", tna: 26.90, tea: 29.55, tir: 29.55, temMercado: 2.15, dias: 107, settlement: "2026-12-30", maturity: "2027-04-16", vencimiento: "16/04/2027", precio: 101.83, precioFuente: "ask", payoffPor100: 109.86, fuente: "config" },
+      { ticker: "S16L7", tna: 28.94, tea: 30.84, tir: 30.84, temMercado: 2.23, dias: 198, settlement: "2026-12-30", maturity: "2027-07-16", vencimiento: "16/07/2027", precio: 104.10, precioFuente: "ask", payoffPor100: 120.44, fuente: "config" },
+      { ticker: "S31G7", tna: 30.70, tea: 32.22, tir: 32.22, temMercado: 2.32, dias: 244, settlement: "2026-12-30", maturity: "2027-08-31", vencimiento: "31/08/2027", precio: 103.29, precioFuente: "ask", payoffPor100: 124.49, fuente: "config" }
     ],
     usdRateAnnual: 5.0, // Tasa fija en dólares
     // Respaldo del FCI de liquidez. Cuotaparte de Balanz Capital Money Market

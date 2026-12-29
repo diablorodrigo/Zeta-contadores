@@ -6,11 +6,12 @@
  * Si no responde, queda la foto del 28/10/2026 (fechas de cada serie).
  *
  * Letras: el precio sale de Data912 GET /live/arg_notes. El pago final es
- * el de la consulta del 28/10/2026 (dos calculadoras de terceros coincidían).
- * No está confirmado con la Secretaría de Finanzas. Sin precio en vivo se
- * muestra esa foto, con su fecha, y no se la presenta como cotización de hoy.
- * Una letra con vencimiento en o antes de la liquidación no entra, ni en la
- * foto ni con precio vivo. Los días se cuentan desde esa liquidación.
+ * el de la TEM de licitación de la Secretaría de Finanzas, capitalizada
+ * 30/360, contrastado con el flujo publicado. Sin precio en vivo se
+ * muestra la foto del 29/12/2026, con su fecha, y no se la presenta como
+ * cotización de hoy. Una letra con vencimiento en o antes de la liquidación
+ * no entra, ni en la foto ni con precio vivo. Los días se cuentan desde
+ * esa liquidación.
  */
 
 var BCRA_SERIES = [
@@ -38,19 +39,21 @@ var BCRA_FALLBACK = {
   }
 };
 
-var CHEQUE_LECAP_AS_OF = '2026-10-28';
-var CHEQUE_LECAP_LIQUIDACION = '2026-10-29';
-var CHEQUE_LECAP_FLUJO_NOTA = 'Los pagos finales salen de calculadoras de terceros (consulta del 28/10/2026) y no están confirmados con la Secretaría de Finanzas.';
+var CHEQUE_LECAP_AS_OF = '2026-12-29';
+var CHEQUE_LECAP_LIQUIDACION = '2026-12-30';
+var CHEQUE_LECAP_FLUJO_NOTA = 'Los pagos finales salen de la TEM de licitación de la Secretaría de Finanzas, capitalizada 30/360, y coinciden con el flujo publicado.';
 
 var CHEQUE_LECAP_FLOWS = [
-  { ticker: 'S30O6', vencimiento: '2026-10-30', pagoFinal: 135.278, dias: 1, precio: 135.2, volumen: 431912256, tna: 21.06, tea: 23.43 },
-  { ticker: 'S13N6', vencimiento: '2026-11-13', pagoFinal: 109.651, dias: 15, precio: 108.61, volumen: 2272120015, tna: 23.32, tea: 26.13 },
-  { ticker: 'S30N6', vencimiento: '2026-11-30', pagoFinal: 129.888, dias: 32, precio: 127.25, volumen: 1061797202, tna: 23.65, tea: 26.37 },
-  { ticker: 'T15E7', vencimiento: '2027-01-15', pagoFinal: 161.104, dias: 78, precio: 152.948, volumen: 1145084143, tna: 24.95, tea: 27.52 },
-  { ticker: 'S29E7', vencimiento: '2027-01-29', pagoFinal: 111.685, dias: 92, precio: 104.94, volumen: 1044106983, tna: 25.50, tea: 28.04 },
-  { ticker: 'T30A7', vencimiento: '2027-04-30', pagoFinal: 157.341, dias: 183, precio: 138.35, volumen: 4024331809, tna: 27.38, tea: 29.25 },
-  { ticker: 'T31Y7', vencimiento: '2027-05-31', pagoFinal: 151.563, dias: 214, precio: 130.2, volumen: 117916663, tna: 27.99, tea: 29.58 },
-  { ticker: 'T30J7', vencimiento: '2027-06-30', pagoFinal: 156.037, dias: 244, precio: 132.352, volumen: 26183215, tna: 26.77, tea: 27.92 }
+  { ticker: 'T15E7', vencimiento: '2027-01-15', pagoFinal: 161.10, dias: 16, precio: 159.31, volumen: 47651378005, tna: 25.63, tea: 29.03 },
+  { ticker: 'S29E7', vencimiento: '2027-01-29', pagoFinal: 111.68, dias: 30, precio: 109.381, volumen: 87941966756, tna: 25.57, tea: 28.80 },
+  { ticker: 'S16F7', vencimiento: '2027-02-16', pagoFinal: 105.67, dias: 48, precio: 102.175, volumen: 34516266514, tna: 26.01, tea: 29.14 },
+  { ticker: 'S26F7', vencimiento: '2027-02-26', pagoFinal: 108.37, dias: 58, precio: 104.03, volumen: 5540732836, tna: 26.25, tea: 29.33 },
+  { ticker: 'S16A7', vencimiento: '2027-04-16', pagoFinal: 109.86, dias: 107, precio: 101.83, volumen: 33300296592, tna: 26.90, tea: 29.55 },
+  { ticker: 'T30A7', vencimiento: '2027-04-30', pagoFinal: 157.34, dias: 121, precio: 144.32, volumen: 22856112178, tna: 27.21, tea: 29.77 },
+  { ticker: 'T31Y7', vencimiento: '2027-05-31', pagoFinal: 151.56, dias: 152, precio: 136.29, volumen: 7914757520, tna: 26.90, tea: 29.05 },
+  { ticker: 'T30J7', vencimiento: '2027-06-30', pagoFinal: 156.04, dias: 182, precio: 137.22, volumen: 2493454427, tna: 27.51, tea: 29.40 },
+  { ticker: 'S16L7', vencimiento: '2027-07-16', pagoFinal: 120.44, dias: 198, precio: 104.10, volumen: 5328251601, tna: 28.94, tea: 30.84 },
+  { ticker: 'S31G7', vencimiento: '2027-08-31', pagoFinal: 124.49, dias: 244, precio: 103.29, volumen: 30251200904, tna: 30.70, tea: 32.22 }
 ];
 
 function chequeMarketFinite(value) {
@@ -158,7 +161,7 @@ function snapshotLecapLetter(flow) {
     fuente: 'cargado',
     stale: true,
     asOf: CHEQUE_LECAP_AS_OF,
-    flujosNoConfirmados: true
+    flujosNoConfirmados: false
   };
 }
 
@@ -217,7 +220,7 @@ function buildChequeLecapQuotes(input) {
         fuente: 'data912',
         stale: false,
         asOf: null,
-        flujosNoConfirmados: true
+        flujosNoConfirmados: false
       });
       return;
     }
@@ -237,7 +240,7 @@ function buildChequeLecapQuotes(input) {
     stale: staleCount > 0 || liveCount === 0,
     asOf: liveCount && !staleCount ? null : CHEQUE_LECAP_AS_OF,
     liquidacion: settlement || CHEQUE_LECAP_LIQUIDACION,
-    flujosNoConfirmados: true,
+    flujosNoConfirmados: false,
     flujoNota: CHEQUE_LECAP_FLUJO_NOTA,
     letters: letters
   };
