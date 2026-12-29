@@ -1002,7 +1002,7 @@ function refreshLecapCards() {
     const sourceLabel = document.getElementById('lecap-source-label');
     if (pill && activeLetter.ticker) pill.textContent = activeLetter.ticker;
     if (vto && activeLetter.vencimiento) vto.textContent = activeLetter.vencimiento;
-    if (sourceLabel) sourceLabel.textContent = `Bruta ${formatLecapTna(activeLetter.tna)}% · ${activeLetter.dias}d${activeLetter.temMercado != null ? ` · TEM mercado ${formatLecapTna(activeLetter.temMercado)}%` : ''}${activeLetter.precioFuente && activeLetter.precioFuente !== 'ask' ? ` · precio ${activeLetter.precioFuente}` : ''} · ${lecapSourceCaption(rates.lecapDetails)}`;
+    if (sourceLabel) sourceLabel.textContent = `Bruta ${formatLecapTna(activeLetter.tna)}% · ${activeLetter.dias}d${activeLetter.temMercado != null ? ` · TEM mercado ${formatLecapTna(activeLetter.temMercado)}%` : ''}${lecapPrecioFuenteCaption(activeLetter.precioFuente)} · ${lecapSourceCaption(rates.lecapDetails)}`;
   }
 
   const macroBadge = document.getElementById('macro-letra-badge');
@@ -1035,6 +1035,14 @@ function lecapSourceCaption(details) {
   if (source === 'data912') return 'Data912';
   if (source === 'byma') return 'BYMA';
   return 'referencia';
+}
+
+function lecapPrecioFuenteCaption(field) {
+  if (field === 'ultimo') return ' · último operado';
+  if (field === 'promedio') return ' · precio medio';
+  if (field === 'ask') return ' · precio ask';
+  if (field === 'bid') return ' · precio bid';
+  return '';
 }
 
 function renderLecapCurve() {

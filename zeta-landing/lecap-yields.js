@@ -5,10 +5,12 @@
  *   1. Data912 GET /live/arg_notes. Cache de ~30 s y último operado aun
  *      con el mercado cerrado. El 24/10/2026 (sábado) BYMA /free/lebacs
  *      tenía trade = 0 en todas las LECAP en pesos; Data912 seguía en el
- *      cierre del viernes (S30N6 127,09).
+ *      cierre del viernes (S30N6 127,09). El precio de la TNA es el último
+ *      operado (`c`), en rueda y fuera de rueda. Ask, bid o el medio solo
+ *      entran si no hay un último válido.
  *   2. BYMA POST /free/lebacs, liquidación 24 hs (settlementType "2"),
- *      solo si Data912 no trae esa especie. Misma idea que la caución:
- *      trade, si no vwap, si no el medio de bid y offer, si no el cierre.
+ *      solo si Data912 no trae esa especie. trade, si no vwap, si no el
+ *      cierre, si no el cierre anterior, si no el medio de bid y offer.
  *
  * Payoff (no es 100). La LECAP capitaliza una TEM contractual con base
  * 30/360 y paga un solo flujo al vencimiento:
@@ -109,13 +111,14 @@ var LECAP_SOURCE_LABEL = {
 // que config.js. El menú descarta la que ya venció. TNA y dias son de la misma
 // liquidación (30/12): la cuenta usa esos días, no los que faltan desde hoy.
 var LECAP_CONFIG_FALLBACK = [
-  // Referencia: cierre del 29/12/2026, Data912, precio ask, liquidación 30/12.
-  { ticker: 'S29E7', tna: 24.68, tea: 27.67, tir: 27.67, temMercado: 2.03, dias: 30, settlement: '2026-12-30', maturity: '2027-01-29', vencimiento: '29/01/2027', precio: 109.46, precioFuente: 'ask', payoffPor100: 111.68, temPct: 2.25, fuente: 'config' },
-  { ticker: 'S16F7', tna: 26.01, tea: 29.14, tir: 29.14, temMercado: 2.12, dias: 48, settlement: '2026-12-30', maturity: '2027-02-16', vencimiento: '16/02/2027', precio: 102.175, precioFuente: 'ask', payoffPor100: 105.67, temPct: 2.20, fuente: 'config' },
-  { ticker: 'S26F7', tna: 26.25, tea: 29.33, tir: 29.33, temMercado: 2.14, dias: 58, settlement: '2026-12-30', maturity: '2027-02-26', vencimiento: '26/02/2027', precio: 104.03, precioFuente: 'ask', payoffPor100: 108.37, temPct: 2.10, fuente: 'config' },
-  { ticker: 'S16A7', tna: 26.90, tea: 29.55, tir: 29.55, temMercado: 2.15, dias: 107, settlement: '2026-12-30', maturity: '2027-04-16', vencimiento: '16/04/2027', precio: 101.83, precioFuente: 'ask', payoffPor100: 109.86, temPct: 2.36, fuente: 'config' },
-  { ticker: 'S16L7', tna: 28.94, tea: 30.84, tir: 30.84, temMercado: 2.23, dias: 198, settlement: '2026-12-30', maturity: '2027-07-16', vencimiento: '16/07/2027', precio: 104.10, precioFuente: 'ask', payoffPor100: 120.44, temPct: 2.50, fuente: 'config' },
-  { ticker: 'S31G7', tna: 30.70, tea: 32.22, tir: 32.22, temMercado: 2.32, dias: 244, settlement: '2026-12-30', maturity: '2027-08-31', vencimiento: '31/08/2027', precio: 103.29, precioFuente: 'ask', payoffPor100: 124.49, temPct: 2.60, fuente: 'config' }
+  // Referencia: cierre del 29/12/2026, Data912, último operado, liquidación 30/12.
+  // TNA, TEA y TEM de mercado con el payoff sin redondear.
+  { ticker: 'S29E7', tna: 25.63, tea: 28.87, tir: 28.87, temMercado: 2.11, dias: 30, settlement: '2026-12-30', maturity: '2027-01-29', vencimiento: '29/01/2027', precio: 109.381, precioFuente: 'ultimo', payoffPor100: 111.68, temPct: 2.25, fuente: 'config' },
+  { ticker: 'S16F7', tna: 25.99, tea: 29.12, tir: 29.12, temMercado: 2.12, dias: 48, settlement: '2026-12-30', maturity: '2027-02-16', vencimiento: '16/02/2027', precio: 102.175, precioFuente: 'ultimo', payoffPor100: 105.67, temPct: 2.20, fuente: 'config' },
+  { ticker: 'S26F7', tna: 26.24, tea: 29.31, tir: 29.31, temMercado: 2.14, dias: 58, settlement: '2026-12-30', maturity: '2027-02-26', vencimiento: '26/02/2027', precio: 104.03, precioFuente: 'ultimo', payoffPor100: 108.37, temPct: 2.10, fuente: 'config' },
+  { ticker: 'S16A7', tna: 26.92, tea: 29.57, tir: 29.57, temMercado: 2.15, dias: 107, settlement: '2026-12-30', maturity: '2027-04-16', vencimiento: '16/04/2027', precio: 101.83, precioFuente: 'ultimo', payoffPor100: 109.86, temPct: 2.36, fuente: 'config' },
+  { ticker: 'S16L7', tna: 28.94, tea: 30.84, tir: 30.84, temMercado: 2.23, dias: 198, settlement: '2026-12-30', maturity: '2027-07-16', vencimiento: '16/07/2027', precio: 104.10, precioFuente: 'ultimo', payoffPor100: 120.44, temPct: 2.50, fuente: 'config' },
+  { ticker: 'S31G7', tna: 30.70, tea: 32.21, tir: 32.21, temMercado: 2.32, dias: 244, settlement: '2026-12-30', maturity: '2027-08-31', vencimiento: '31/08/2027', precio: 103.29, precioFuente: 'ultimo', payoffPor100: 124.49, temPct: 2.60, fuente: 'config' }
 ];
 
 // Diferencia máxima, en días corridos, para tratar el calce como comparable.
@@ -317,15 +320,23 @@ function usableLecapPrice(value) {
 
 function priceFromData912Row(row) {
   if (!row || !isLecapTicker(row.symbol)) return null;
-  // Quien compra paga el ask. Último operado o promedio solo si no hay ask.
+  // Último operado, también con el mercado cerrado. Ask o promedio solo
+  // si no hay un último válido. No se elige el precio por la tasa que da.
   var bid = lecapFinite(row.px_bid);
   var ask = lecapFinite(row.px_ask);
-  var field = 'ask';
-  var last = ask != null && ask > 0 ? usableLecapPrice(ask) : null;
-  if (last == null) { field = 'ultimo'; last = usableLecapPrice(row.c); }
+  var field = 'ultimo';
+  var last = usableLecapPrice(row.c);
   if (last == null && bid != null && ask != null && bid > 0 && ask > 0) {
     field = 'promedio';
     last = usableLecapPrice((bid + ask) / 2);
+  }
+  if (last == null && ask != null && ask > 0) {
+    field = 'ask';
+    last = usableLecapPrice(ask);
+  }
+  if (last == null && bid != null && bid > 0) {
+    field = 'bid';
+    last = usableLecapPrice(bid);
   }
   if (last == null) return null;
   return {
@@ -349,11 +360,16 @@ function priceFromBymaLebacRow(row) {
   var previous = lecapFinite(row.previousClosingPrice);
   var raw = null;
   var field = null;
-  if (offer != null && offer > 0) { raw = offer; field = 'ask'; }
-  else if (trade != null && trade > 0) { raw = trade; field = 'ultimo'; }
+  if (trade != null && trade > 0) { raw = trade; field = 'ultimo'; }
   else if (vwap != null && vwap > 0) { raw = vwap; field = 'promedio'; }
   else if (close != null && close > 0) { raw = close; field = 'ultimo'; }
   else if (previous != null && previous > 0) { raw = previous; field = 'ultimo'; }
+  else if (bid != null && bid > 0 && offer != null && offer > 0) {
+    raw = (bid + offer) / 2;
+    field = 'promedio';
+  }
+  else if (offer != null && offer > 0) { raw = offer; field = 'ask'; }
+  else if (bid != null && bid > 0) { raw = bid; field = 'bid'; }
   var price = usableLecapPrice(raw);
   if (price == null) return null;
   var volume = lecapFinite(row.tradeVolume);
@@ -424,8 +440,9 @@ function buildLecapCurve(input) {
     var diasHoy = daysBetweenIso(calendar.artDate, terms.maturity);
     if (!(diasHoy >= 1)) return;
     var days = daysBetweenIso(calendar.settlement, terms.maturity);
-    // Valor final publicado (2 decimales cada 100 VN), como Finanzas AR.
-    var yields = yieldFromPrice(prices[ticker].price, terms.payoffPor100 || terms.payoffExact, days);
+    // TNA, TEA/TIR y TEM de mercado con el payoff sin redondear.
+    // payoffPor100 queda para mostrar el flujo publicado.
+    var yields = yieldFromPrice(prices[ticker].price, terms.payoffExact, days);
     if (!yields) return;
     letters.push({
       ticker: ticker,
@@ -441,6 +458,7 @@ function buildLecapCurve(input) {
       maturity: terms.maturity,
       vencimiento: formatVencimiento(terms.maturity),
       payoffPor100: terms.payoffPor100,
+      payoffExact: terms.payoffExact,
       settlement: calendar.settlement,
       dias: days,
       diasHoy: diasHoy,
@@ -664,6 +682,7 @@ function lecapDetailsFromReference(reference) {
     diasAlVencimiento: reference.dias,
     precio: reference.precio,
     payoffPor100: reference.payoffPor100,
+    payoffExact: reference.payoffExact,
     temPct: reference.temPct,
     temMercado: reference.temMercado,
     precioFuente: reference.precioFuente,
@@ -689,6 +708,7 @@ if (typeof module !== 'undefined' && module.exports) {
     parseTemPct: parseTemPct,
     payoffExactFromTem: payoffExactFromTem,
     resolveLecapTerms: resolveLecapTerms,
+    priceFromData912Row: priceFromData912Row,
     priceFromBymaLebacRow: priceFromBymaLebacRow,
     mergeLecapPrices: mergeLecapPrices,
     yieldFromPrice: yieldFromPrice,
