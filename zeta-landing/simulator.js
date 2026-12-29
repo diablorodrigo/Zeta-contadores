@@ -9,9 +9,10 @@ let currentCapital = 5000000;
 let currentPlazo = 7;
 let liquidityPlazo = 7;
 let chequePlazoDays = 90;
-let macroLetraPlazoDays = 38;
+let macroLetraPlazoDays = 30;
 let lecapPlazoDays = null;
-let macroPlazoFollowsVto = true;
+let macroPlazoFollowsVto = false;
+let macroLetraManual = false;
 let macroTnaDirty = false;
 let letraTnaDirty = false;
 let manualLecapTicker = null;
@@ -29,8 +30,8 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   setupPinBoxes();
-  macroLetraPlazoDays = letraDaysFromConfig();
-  lecapPlazoDays = macroLetraPlazoDays;
+  macroLetraPlazoDays = 30;
+  lecapPlazoDays = letraDaysFromConfig();
   setupEventListeners();
   seedCaucionResort();
   seedChequeMarketFallbacks();
@@ -406,20 +407,14 @@ function applyFetchedRates(newRates, timestamp, origin, meta) {
       ...newRates.fciDetails
     };
   }
-  if (lecapMode === 'letra') {
+  if (lecapMode === 'letra' && selectedInstrument === 'lecap') {
     const horizon = currentLecapPick();
     if (horizon.letter) {
       selectedLecapTicker = horizon.letter.ticker;
-      macroLetraPlazoDays = horizon.plazo;
-      if (isMacroLetraMode() || selectedInstrument === 'lecap') currentPlazo = horizon.plazo;
-    }
-  } else {
-    const letterDays = letraDaysFromConfig();
-    if (macroPlazoFollowsVto && isFinite(letterDays) && letterDays >= 1) {
-      macroLetraPlazoDays = Math.round(letterDays);
-      if (isMacroLetraMode()) currentPlazo = macroLetraPlazoDays;
+      currentPlazo = horizon.plazo;
     }
   }
+  if (isMacroLetraMode()) currentPlazo = macroLetraPlazoDays;
   if (Array.isArray(newRates.macroPlazoFijoBands) && newRates.macroPlazoFijoBands.length) {
     liveMacroBands = newRates.macroPlazoFijoBands;
     liveMacroBandsAt = timestamp || new Date();
@@ -850,15 +845,15 @@ function selectInstrument(inst) {
 
   if (inst === 'caucion') {
     updateCaucionRateForDays(currentPlazo);
-  } else if (inst === 'lecap' || (inst === 'macroLetra' && lecapMode === 'letra')) {
+  } else if (inst === 'lecap') {
     const horizon = currentLecapPick();
-    if (inst === 'lecap') {
-      activeTNA = horizon.letter ? Number(horizon.letter.tna) : ZETA_CONFIG.marketRates.lecapTNA;
-    }
+    activeTNA = horizon.letter ? Number(horizon.letter.tna) : ZETA_CONFIG.marketRates.lecapTNA;
     if (lecapMode === 'letra' && horizon.letter) {
       selectedLecapTicker = horizon.letter.ticker;
       currentPlazo = horizon.plazo;
     }
+  } else if (inst === 'macroLetra') {
+    currentPlazo = macroLetraPlazoDays;
   } else if (inst === 'fci') {
     activeTNA = ZETA_CONFIG.marketRates.fciTNA;
   } else if (inst === 'plazofijo') {
@@ -1255,14 +1250,14 @@ function setupEventListeners() {
 }
 
 function setMacroPlazo(days) {
-  lecapMode = 'plazo';
-  selectedLecapTicker = null;
-  manualLecapTicker = null;
-  macroPlazoFollowsVto = false;
+  const term = Number(days) === 60 ? 60 : 30;
+  macroLetraPlazoDays = term;
+  if (!macroLetraManual) selectedLecapTicker = null;
   letraTnaDirty = false;
-  const input = document.getElementById('input-plazo-macro');
-  if (input) input.readOnly = false;
-  setPlazo(days);
+  if (isMacroLetraMode()) {
+    currentPlazo = term;
+    calculateYield();
+  }
 }
 
 function useLetraVto() {
@@ -1282,14 +1277,18 @@ function setPlazo(days) {
   if (safe > max) safe = max;
   const changed = safe !== currentPlazo;
   currentPlazo = safe;
-  if (!syncingLecapHorizon && (isMacroLetraMode() || selectedInstrument === 'lecap') && lecapMode === 'letra' && changed) {
+  if (!syncingLecapHorizon && selectedInstrument === 'lecap' && lecapMode === 'letra' && changed) {
     lecapMode = 'plazo';
     selectedLecapTicker = null;
     manualLecapTicker = null;
     letraTnaDirty = false;
   }
   if (isChequeMode()) chequePlazoDays = safe;
-  else if (isMacroLetraMode()) macroLetraPlazoDays = safe;
+  else if (isMacroLetraMode()) {
+    macroLetraPlazoDays = safe === 60 ? 60 : 30;
+    currentPlazo = macroLetraPlazoDays;
+    safe = macroLetraPlazoDays;
+  }
   else if (selectedInstrument === 'lecap') lecapPlazoDays = safe;
   else if (currentCurrency === 'ARS') liquidityPlazo = safe;
 
@@ -1700,9 +1699,9 @@ function syncChequeMode() {
   toggle('cheque-comparison-card', cheque);
   toggle('cheque-result-stack', cheque);
   toggle('macro-rate-overrides', macro);
-  toggle('macro-plazo-direct', macro);
+  toggle('macro-plazo-direct', false);
   toggle('plazo-pills-macro', macro);
-  toggle('lecap-horizon-mode', macro || lecapInst);
+  toggle('lecap-horizon-mode', lecapInst);
   toggle('macro-comparison-card', macro);
   toggle('macro-result-stack', macro);
   toggle('plazo-pills-liquidity', single);
@@ -1721,8 +1720,8 @@ function syncChequeMode() {
     if (plazoLabel) plazoLabel.textContent = 'Plazo del cheque (días)';
   } else if (macro) {
     if (capitalLabel) capitalLabel.textContent = 'Capital a colocar';
-    if (capitalHint) capitalHint.textContent = 'El tramo de Macro depende del monto';
-    if (plazoLabel) plazoLabel.textContent = lecapMode === 'letra' ? 'Días hasta el vencimiento de la letra' : 'Plazo libre (días)';
+    if (capitalHint) capitalHint.textContent = 'El tramo de Macro depende del monto y del plazo del fijo';
+    if (plazoLabel) plazoLabel.textContent = 'Plazo del plazo fijo';
   } else if (lecapInst) {
     if (plazoLabel) plazoLabel.textContent = lecapMode === 'letra' ? 'Días hasta el vencimiento de la letra' : 'Plazo libre (días)';
   } else if (currentCurrency === 'ARS') {
@@ -1737,7 +1736,8 @@ function syncChequeMode() {
 
   const slider = document.getElementById('slider-plazo');
   if (slider) {
-    slider.max = cheque ? '180' : ((macro || lecapInst) ? '365' : '35');
+    slider.max = cheque ? '180' : (lecapInst ? '365' : (macro ? '60' : '35'));
+    slider.disabled = !!macro;
     slider.classList.toggle('accent-fuchsia-500', cheque);
     slider.classList.toggle('accent-sky-500', macro);
     slider.classList.toggle('accent-blue-500', !cheque && !macro);
@@ -2286,17 +2286,6 @@ function currentLecapPick() {
   const source = (ZETA_CONFIG.marketRates && ZETA_CONFIG.marketRates.lecaps) || [];
   const configured = Number(ZETA_CONFIG.macroVsLetra && ZETA_CONFIG.macroVsLetra.maxGapDays);
   const maxGapDays = isFinite(configured) && configured >= 0 ? configured : undefined;
-  if (isMacroLetraMode() && typeof resolveMacroLetraHorizon === 'function') {
-    const minDias = Number(ZETA_CONFIG.macroVsLetra && ZETA_CONFIG.macroVsLetra.minDias);
-    return resolveMacroLetraHorizon(source, {
-      mode: lecapMode,
-      ticker: lecapMode === 'letra' ? (selectedLecapTicker || manualLecapTicker) : manualLecapTicker,
-      plazoDays: currentPlazo,
-      today: new Date(),
-      maxGapDays,
-      minDias: isFinite(minDias) && minDias >= 1 ? minDias : 30
-    });
-  }
   if (typeof resolveLecapHorizon === 'function') {
     return resolveLecapHorizon(source, {
       mode: lecapMode,
@@ -2338,13 +2327,8 @@ function shortVencimiento(value) {
   return value || '';
 }
 
-function letraShownDays(letter, pick) {
-  if (pick && pick.daysKey === 'dias' && letter && Number(letter.dias) > 0) return Number(letter.dias);
-  return letter ? Number(letter.diasHoy) : null;
-}
-
-function gapPhrase(letter, plazo, pick) {
-  const diff = letraShownDays(letter, pick) - plazo;
+function gapPhrase(letter, plazo) {
+  const diff = letter.diasHoy - plazo;
   if (diff === 0) return 'vence en el plazo pedido';
   if (diff < 0) return Math.abs(diff) + ' días antes del plazo pedido';
   return diff + ' días después del plazo pedido';
@@ -2353,33 +2337,25 @@ function gapPhrase(letter, plazo, pick) {
 function formatLetraElegida(pick) {
   if (!pick.letter) return 'No hay una letra vigente.';
   const vto = shortVencimiento(pick.letter.vencimiento || pick.letter.maturity);
-  const days = letraShownDays(pick.letter, pick);
-  const desde = pick.daysKey === 'dias' ? ' desde la liquidación' : '';
   if (pick.mode === 'letra') {
-    return `Modo por letra: ${pick.letter.ticker}, vence ${vto}, ${days} días${desde}`;
+    return `Modo por letra: ${pick.letter.ticker}, vence ${vto}, ${pick.letter.diasHoy} días`;
   }
   const modo = pick.manual ? 'Letra elegida a mano' : 'Letra elegida';
-  return `Modo por plazo. ${modo}: ${pick.letter.ticker}, vence ${vto}, ${days} días${desde}`;
+  return `Modo por plazo. ${modo}: ${pick.letter.ticker}, vence ${vto}, ${pick.letter.diasHoy} días`;
 }
 
 function formatLetraWarning(pick) {
-  if (pick.mode === 'letra') {
-    if (pick.reason === 'bajo-minimo' && pick.letter) {
-      return `${pick.letter.ticker} tiene ${letraShownDays(pick.letter, pick)} días desde la liquidación. El plazo fijo pide al menos 30. No hay un plazo fijo comparable para esa letra.`;
-    }
-    return '';
-  }
+  if (pick.mode === 'letra') return '';
   if (!pick.letter) {
     return 'No quedó ninguna letra vigente. Las ya vencidas se descartan.';
   }
   const vto = shortVencimiento(pick.letter.vencimiento || pick.letter.maturity);
-  const days = letraShownDays(pick.letter, pick);
-  const cuanto = gapPhrase(pick.letter, pick.plazo, pick);
+  const cuanto = gapPhrase(pick.letter, pick.plazo);
   if (pick.manual && !pick.fit) {
-    return `La elegiste a mano: ${pick.letter.ticker} vence ${vto}, ${days} días, ${cuanto}. La cuenta usa ese vencimiento, no los ${pick.plazo} días tipeados.`;
+    return `La elegiste a mano: ${pick.letter.ticker} vence ${vto}, ${pick.letter.diasHoy} días, ${cuanto}. La cuenta usa ese vencimiento, no los ${pick.plazo} días tipeados.`;
   }
   if (pick.fit) return '';
-  return `Ninguna letra calza con ${pick.plazo} días (la tolerancia es ${pick.maxGapDays}). La más cercana es ${pick.letter.ticker}: vence ${vto}, ${days} días, ${cuanto}. No se la compara como si fuera un plazo de ${pick.plazo} días. Elegila y el plazo pasa a ser ese vencimiento.`;
+  return `Ninguna letra calza con ${pick.plazo} días (la tolerancia es ${pick.maxGapDays}). La más cercana es ${pick.letter.ticker}: vence ${vto}, ${pick.letter.diasHoy} días, ${cuanto}. No se la compara como si fuera un plazo de ${pick.plazo} días. Elegila y el plazo pasa a ser ese vencimiento.`;
 }
 
 let syncingLecapHorizon = false;
@@ -2403,7 +2379,10 @@ function selectLecapLetra(ticker) {
 }
 
 function selectMacroLetra(ticker) {
-  selectLecapLetra(ticker);
+  selectedLecapTicker = String(ticker || '').toUpperCase();
+  macroLetraManual = true;
+  letraTnaDirty = false;
+  calculateYield();
 }
 
 function setLecapMode(mode) {
@@ -2424,10 +2403,10 @@ function setLecapMode(mode) {
 }
 
 function clearMacroLetraManual() {
-  manualLecapTicker = null;
+  macroLetraManual = false;
+  selectedLecapTicker = null;
   letraTnaDirty = false;
-  if (lecapMode === 'letra') setLecapMode('letra');
-  else calculateYield();
+  calculateYield();
 }
 
 function syncLecapHorizonUI(pick) {
@@ -2436,7 +2415,7 @@ function syncLecapHorizonUI(pick) {
   const input = document.getElementById('input-plazo-macro');
   const macroLabel = document.getElementById('label-plazo-macro');
   if (input) input.readOnly = porLetra;
-  if (macroLabel) macroLabel.textContent = porLetra ? 'Días desde la liquidación' : 'Plazo libre (días)';
+  if (macroLabel) macroLabel.textContent = porLetra ? 'Días hasta el vencimiento' : 'Plazo libre (días)';
   const slider = document.getElementById('slider-plazo');
   const lockSlider = porLetra && (isMacroLetraMode() || selectedInstrument === 'lecap');
   if (slider) slider.disabled = lockSlider;
@@ -2451,31 +2430,26 @@ function syncLecapHorizonUI(pick) {
     if (!horizon.letter) {
       note.textContent = 'No hay letras vigentes.';
     } else if (porLetra) {
-      const days = letraShownDays(horizon.letter, horizon);
-      const desde = horizon.daysKey === 'dias' ? ' desde la liquidación' : '';
-      note.textContent = `Modo por letra. El plazo es el vencimiento de ${horizon.letter.ticker}: ${days} días${desde}.`;
+      note.textContent = `Modo por letra. El plazo es el vencimiento de ${horizon.letter.ticker}: ${horizon.letter.diasHoy} días.`;
     } else if (horizon.fit) {
-      note.textContent = `Modo por plazo. ${horizon.letter.ticker} calza con ${horizon.plazo} días (vence en ${letraShownDays(horizon.letter, horizon)}).`;
+      note.textContent = `Modo por plazo. ${horizon.letter.ticker} calza con ${horizon.plazo} días (vence en ${horizon.letter.diasHoy}).`;
     } else {
-      note.textContent = `Modo por plazo. ${horizon.letter.ticker} no calza: vence en ${letraShownDays(horizon.letter, horizon)} días, a ${horizon.absGap} del plazo pedido.`;
+      note.textContent = `Modo por plazo. ${horizon.letter.ticker} no calza: vence en ${horizon.letter.diasHoy} días, a ${horizon.absGap} del plazo pedido.`;
     }
   }
   const plazoLabel = document.getElementById('label-plazo');
   if (plazoLabel && (isMacroLetraMode() || selectedInstrument === 'lecap')) {
-    plazoLabel.textContent = porLetra
-      ? (isMacroLetraMode() ? 'Días desde la liquidación hasta el vencimiento' : 'Días hasta el vencimiento de la letra')
-      : 'Plazo libre (días)';
+    plazoLabel.textContent = porLetra ? 'Días hasta el vencimiento de la letra' : 'Plazo libre (días)';
   }
   const chips = document.getElementById('lecap-letter-chips');
   if (!chips) return;
   chips.innerHTML = (horizon.menu || []).map((letter) => {
     const active = horizon.letter && letter.ticker === horizon.letter.ticker;
     const vto = shortVencimiento(letter.vencimiento || letter.maturity);
-    const days = letraShownDays(letter, horizon);
     const cls = active
       ? 'border-sky-500 bg-sky-500/15 text-white'
       : 'border-slate-700 bg-slate-900 text-slate-300';
-    return `<button type="button" data-letra="${escapeHtml(letter.ticker)}" onclick="selectLecapLetra('${escapeHtml(letter.ticker)}')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border ${cls}">${escapeHtml(letter.ticker)} · ${escapeHtml(vto)} · ${days}d</button>`;
+    return `<button type="button" data-letra="${escapeHtml(letter.ticker)}" onclick="selectLecapLetra('${escapeHtml(letter.ticker)}')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border ${cls}">${escapeHtml(letter.ticker)} · ${escapeHtml(vto)} · ${letter.diasHoy}d</button>`;
   }).join('');
 }
 
@@ -2559,7 +2533,6 @@ function initMacroLetraControls() {
   if (plazo) plazo.value = String(macroLetraPlazoDays);
   const band = pickMacroBand(getMacroBands(), currentCapital, macroLetraPlazoDays);
   if (tnaBank) tnaBank.value = String(band ? band.tna : 19.5);
-  refreshMacroVtoPill();
 }
 
 function refreshMacroVtoPill() {
@@ -2636,31 +2609,42 @@ function getMacroLetraScenario() {
   const labelInput = document.getElementById('macro-bank-label');
   const typedLabel = labelInput ? labelInput.value.trim() : '';
   const bankLabel = typedLabel || cfg.bankLabel;
-  const pick = currentLecapPick();
-  const chosen = pick.letter;
-  const comparable = pick.mode === 'letra' ? !!chosen : !!(chosen && (pick.fit || pick.manual));
-  // Letra y plazo fijo arrancan en la liquidación de la letra y corren
-  // los mismos días. Si el plazo pedido no calza, el banco sigue con
-  // los días pedidos y la letra no entra.
-  const periodDays = chosen ? Number(chosen.dias || chosen.diasHoy) : 0;
-  const bankDays = comparable
-    ? periodDays
-    : (typeof macroComparisonDays === 'function' ? macroComparisonDays(pick, currentPlazo) : currentPlazo);
+  const letters = (ZETA_CONFIG.marketRates && ZETA_CONFIG.marketRates.lecaps) || [];
+  const menu = typeof tradableLecaps === 'function' ? tradableLecaps(letters, new Date()) : [];
+  let chosen = null;
+  if (macroLetraManual && selectedLecapTicker && typeof findLetraByTicker === 'function') {
+    chosen = findLetraByTicker(letters, selectedLecapTicker, new Date());
+  }
+  if (!chosen && typeof closestLetraToTerm === 'function') {
+    chosen = closestLetraToTerm(letters, macroLetraPlazoDays, new Date());
+  }
+  const pick = {
+    mode: 'letra',
+    menu,
+    letter: chosen,
+    plazo: macroLetraPlazoDays,
+    manual: macroLetraManual && !!chosen,
+    fit: true,
+    criterion: 'El plazo fijo usa 30 o 60 días. La letra usa su vencimiento real. Se preselecciona la letra más cercana a ese plazo, sin mirar la tasa.'
+  };
+  const comparable = !!chosen;
+  const letraDays = chosen ? Number(chosen.diasHoy) : 0;
+  const letraTnaDays = chosen ? Number(chosen.dias || chosen.diasHoy) : 0;
+  const bankDays = macroLetraPlazoDays === 60 ? 60 : 30;
   const band = syncMacroReferenceInputs(bankDays, chosen);
   const marketTna = chosen ? Number(chosen.tna) : Number(ZETA_CONFIG.marketRates.lecapTNA);
   const grossTna = letraTnaDirty ? readSignedNumber('macro-tna-letra', marketTna) : marketTna;
   const fees = getLecapFees();
   const letra = chosen
-    ? withBankTax(calcLetraNeta(currentCapital, periodDays, grossTna, fees), getBankTax())
+    ? withBankTax(calcLetraNeta(currentCapital, letraTnaDays, grossTna, fees), getBankTax())
     : { total: null, tnaBruta: null, tnaNeta: null, interes: null, impuesto: null, impuestoExento: true, quedaEnBroker: false, comisionPct: fees.comisionPct, derechosPct: fees.derechosPct };
   const fci = withBankTax(calcFciSimple(currentCapital, bankDays, Number(ZETA_CONFIG.marketRates.fciTNA)), getBankTax());
   const ticker = chosen ? chosen.ticker : 'LECAP';
-  const vtoDays = periodDays;
+  const vtoDays = letraDays;
 
   let bank = null;
   let bankReason = null;
-  const bankHorizon = comparable ? bankDays : currentPlazo;
-  if (bankHorizon < cfg.minDias) {
+  if (bankDays < cfg.minDias) {
     bankReason = 'min';
   } else if (!macroTnaDirty && !band) {
     bankReason = 'sin-tramo';
@@ -2672,48 +2656,51 @@ function getMacroLetraScenario() {
     if (bank.total == null) bankReason = 'sin-tramo';
   }
 
-  const contenders = [];
-  if (comparable && letra.total != null) contenders.push({ id: 'letra', total: letra.total, label: ticker });
-  if (fci.total != null) contenders.push({ id: 'fci', total: fci.total, label: 'FCI liquidez' });
-  if (bank && bank.total != null) contenders.push({ id: 'banco', total: bank.total, label: bankLabel });
-  contenders.sort((a, b) => b.total - a.total);
-
-  let winner = null;
+  const rate = (typeof compareMacroLetraByRate === 'function' && letra.tnaNeta != null && bank && bank.tna != null)
+    ? compareMacroLetraByRate(letra.tnaNeta, bank.tna)
+    : { winner: null, diffPp: null };
+  let winner = rate.winner;
   let conviene = 'No comparable';
-  if (contenders.length >= 2 && Math.abs(contenders[0].total - contenders[1].total) < 0.5) {
-    winner = 'empate';
-    conviene = 'Empate';
-  } else if (contenders.length) {
-    winner = contenders[0].id;
-    conviene = contenders[0].label;
-  } else if (bankReason === 'min') {
-    conviene = 'PF no disponible';
-  } else if (bankReason === 'sin-tramo') {
-    conviene = 'Falta TNA Macro';
-  }
+  if (winner === 'empate') conviene = 'Empate';
+  else if (winner === 'letra') conviene = ticker;
+  else if (winner === 'banco') conviene = bankLabel;
+  else if (bankReason === 'sin-tramo') conviene = 'Falta TNA Macro';
+  else if (!chosen) conviene = 'Sin letra';
 
   return {
     bankLabel,
     brokerLabel: cfg.letra.brokerLabel,
     ticker,
     vtoDays,
+    letraVto: chosen ? (chosen.vencimiento || '') : '',
+    letraDiasCuenta: letraTnaDays,
     band,
     bankReason,
     bank,
     letra,
     fci,
-    contenders,
     fees,
     winner,
     conviene,
+    rateDiffPp: rate.diffPp,
     monto: currentCapital,
-    plazo: currentPlazo,
+    plazo: bankDays,
     bankDays,
+    bankVto: addCalendarDaysIso(bankDays),
     minDias: cfg.minDias,
     pick,
     comparable,
-    warning: formatLetraWarning(pick)
+    warning: ''
   };
+}
+
+function addCalendarDaysIso(days) {
+  const today = typeof lecapTodayIso === 'function' ? lecapTodayIso(new Date()) : null;
+  if (!today) return '';
+  const ms = Date.parse(today + 'T00:00:00Z') + Number(days) * 86400000;
+  if (!isFinite(ms)) return '';
+  const iso = new Date(ms).toISOString().slice(0, 10);
+  return iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4);
 }
 
 function renderMacroLetraExperience() {
@@ -2726,24 +2713,13 @@ function renderMacroLetraExperience() {
       renderMacroFciCard(scenario)
     ].join('');
   }
-  const breakeven = document.getElementById('macro-breakeven');
-  if (breakeven) breakeven.textContent = macroBreakEvenText(scenario);
-
   renderMacroLetraMenu(scenario);
-  syncLecapHorizonUI(scenario.pick);
 
   const note = document.getElementById('macro-comparison-note');
   if (note) {
-    if (!scenario.pick.letter) {
-      note.textContent = 'Sin letra vigente para comparar.';
-    } else if (scenario.comparable) {
-      const same = scenario.plazo === scenario.vtoDays;
-      note.textContent = same
-        ? `Se compara a ${scenario.vtoDays} días desde la liquidación, el vencimiento de ${scenario.ticker}. El plazo fijo corre esos mismos días.`
-        : `Pediste ${scenario.plazo} días. Se compara a ${scenario.vtoDays} días desde la liquidación, el vencimiento de ${scenario.ticker}. El plazo fijo corre esos mismos días.`;
-    } else {
-      note.textContent = `Pediste ${scenario.plazo} días. La letra no entra en la comparación.`;
-    }
+    note.textContent = scenario.pick.letter
+      ? 'Los plazos son distintos: se compara la tasa, no la plata al vencimiento.'
+      : 'Sin letra vigente para comparar.';
   }
 
   const bandHint = document.getElementById('macro-band-hint');
@@ -2771,63 +2747,56 @@ function renderMacroLetraExperience() {
       : `TNA bruta de ${scenario.ticker}: ${formatPercentPoints(market)}.`;
   }
 
-  const top = scenario.contenders && scenario.contenders[0];
-  const bankTotal = scenario.bank && scenario.bank.total;
   const activeBadge = document.getElementById('active-instrument-badge');
   if (activeBadge && scenario.ticker) activeBadge.textContent = `Macro vs ${scenario.ticker}`;
   const macroBadge = document.getElementById('macro-letra-badge');
   if (macroBadge && scenario.letra && scenario.letra.tnaNeta != null) {
     macroBadge.textContent = `${formatLecapTna(scenario.letra.tnaNeta)}%`;
   }
-  if (!scenario.comparable && scenario.warning) {
-    setText('macro-hero-kicker', 'Sin letra que calce');
-    setText('macro-hero-delta', scenario.pick.letter ? (scenario.pick.absGap + ' días') : '—');
-    setText('macro-hero-subtitle', scenario.warning);
-    setText('macro-winner-badge', 'Plazo sin letra');
-  } else if (scenario.bankReason === 'min') {
-    setText('macro-hero-kicker', top ? `A recibir con ${top.label}` : 'A recibir');
-    setText('macro-hero-delta', top ? formatMoneyARS(top.total) : '—');
-    setText('macro-hero-subtitle', `Plazo fijo no disponible bajo ${scenario.minDias} días. La letra y el FCI sí se pueden colocar.`);
-    setText('macro-winner-badge', top ? top.label : 'PF no disponible');
-  } else if (scenario.bankReason === 'sin-tramo' && !(scenario.bank && scenario.bank.total != null)) {
-    setText('macro-hero-kicker', 'A recibir con la letra');
-    setText('macro-hero-delta', formatMoneyARS(scenario.letra.total));
-    setText('macro-hero-subtitle', 'Cargá la TNA de Macro para comparar. Mientras tanto, el total de la letra.');
+  const rateGap = scenario.rateDiffPp == null ? null : Math.abs(scenario.rateDiffPp);
+  const rateGapText = rateGap == null ? '—' : formatPercentPoints(rateGap);
+  if (!scenario.pick.letter) {
+    setText('macro-hero-kicker', 'Sin letra');
+    setText('macro-hero-delta', '—');
+    setText('macro-hero-subtitle', 'No hay una letra vigente para comparar.');
+    setText('macro-winner-badge', 'Sin letra');
+  } else if (scenario.bankReason === 'sin-tramo' && !(scenario.bank && scenario.bank.tna != null)) {
+    setText('macro-hero-kicker', 'Falta la tasa');
+    setText('macro-hero-delta', '—');
+    setText('macro-hero-subtitle', 'Cargá la TNA de Macro para comparar.');
     setText('macro-winner-badge', 'Falta TNA Macro');
   } else if (scenario.winner === 'empate') {
-    setText('macro-hero-kicker', 'Diferencia a cobrar');
-    setText('macro-hero-delta', formatMoneyARS(0));
-    setText('macro-hero-subtitle', 'Hay dos alternativas que dejan el mismo monto.');
+    setText('macro-hero-kicker', 'Misma tasa');
+    setText('macro-hero-delta', formatPercentPoints(0));
+    setText('macro-hero-subtitle', 'Los plazos son distintos: se compara la tasa, no la plata al vencimiento.');
     setText('macro-winner-badge', 'Empate');
-  } else if (top && bankTotal != null && top.id !== 'banco') {
-    setText('macro-hero-kicker', 'Diferencia a cobrar');
-    setText('macro-hero-delta', '+' + formatMoneyARS(top.total - bankTotal));
-    setText('macro-hero-subtitle', `${top.label} deja más que ${scenario.bankLabel}.`);
-    setText('macro-winner-badge', `Conviene ${top.label}`);
-  } else if (top && bankTotal != null) {
-    const other = scenario.contenders.find((item) => item.id !== 'banco');
-    const gap = other ? bankTotal - other.total : 0;
-    setText('macro-hero-kicker', 'Diferencia a cobrar');
-    setText('macro-hero-delta', '+' + formatMoneyARS(Math.abs(gap)));
-    setText('macro-hero-subtitle', `${scenario.bankLabel} deja más.`);
+  } else if (scenario.winner === 'letra') {
+    setText('macro-hero-kicker', 'Tasa más alta');
+    setText('macro-hero-delta', rateGapText);
+    setText('macro-hero-subtitle', `${scenario.ticker} rinde más que ${scenario.bankLabel}. Los plazos son distintos: se compara la tasa, no la plata al vencimiento.`);
+    setText('macro-winner-badge', `Conviene ${scenario.ticker}`);
+  } else if (scenario.winner === 'banco') {
+    setText('macro-hero-kicker', 'Tasa más alta');
+    setText('macro-hero-delta', rateGapText);
+    setText('macro-hero-subtitle', `${scenario.bankLabel} rinde más. Los plazos son distintos: se compara la tasa, no la plata al vencimiento.`);
     setText('macro-winner-badge', `Conviene ${scenario.bankLabel}`);
   } else {
     setText('macro-hero-delta', '—');
-    setText('macro-hero-subtitle', 'Completá capital, días y tasas.');
+    setText('macro-hero-subtitle', 'Completá capital y tasas.');
     setText('macro-winner-badge', 'No comparable');
   }
 
   setText('macro-hero-capital', formatMoneyARS(scenario.monto));
-  setText('macro-hero-letra-label', `Recibe con ${scenario.ticker}`);
-  setText('macro-hero-letra', formatMoneyARS(scenario.letra.total));
-  setText('macro-hero-bank-label', `Recibe con ${scenario.bankLabel}`);
-  setText('macro-hero-bank', scenario.bank && scenario.bank.total != null ? formatMoneyARS(scenario.bank.total) : 'N/A');
+  setText('macro-hero-letra-label', `${scenario.ticker} · ${scenario.letraDiasCuenta || '—'} días · vence ${scenario.letraVto || '—'}`);
+  setText('macro-hero-letra', scenario.letra.interes == null ? '—' : formatMoneyARS(scenario.letra.interes));
+  setText('macro-hero-bank-label', `${scenario.bankLabel} · ${scenario.bankDays} días · vence ${scenario.bankVto || '—'}`);
+  setText('macro-hero-bank', scenario.bank && scenario.bank.interes != null ? formatMoneyARS(scenario.bank.interes) : 'N/A');
   setText('macro-hero-tna-neta', scenario.letra.tnaNeta == null
     ? '—'
     : formatPercentPoints(scenario.letra.tnaNeta) + ' neta · ' + formatPercentPoints(scenario.letra.tnaBruta) + ' bruta');
 
   setText('modal-instrumento', `Macro vs ${scenario.ticker}`);
-  setText('modal-capital-plazo', `${formatMoneyARS(scenario.monto)} • ${scenario.plazo}d`);
+  setText('modal-capital-plazo', `${formatMoneyARS(scenario.monto)} • fijo ${scenario.bankDays}d`);
   setText('modal-ganancia-label', 'Conviene');
   setText('modal-ganancia', scenario.conviene);
 }
@@ -2841,9 +2810,9 @@ function renderMacroBankCard(scenario) {
     : '';
   const na = !quote || quote.total == null;
   const horizon = scenario.bankDays || scenario.plazo;
-  const note = scenario.bankReason === 'min'
-    ? `No se constituye a menos de ${scenario.minDias} días.`
-    : (scenario.bankReason === 'sin-tramo' ? 'Sin TNA publicada para este plazo y monto.' : `Interés simple a ${horizon} días. En el mismo banco no paga débitos y créditos.`);
+  const note = scenario.bankReason === 'sin-tramo'
+    ? 'Sin TNA publicada para este plazo y monto.'
+    : `Interés simple a ${horizon} días, vence ${scenario.bankVto || '—'}. En el mismo banco no paga débitos y créditos.`;
 
   return `
     <article class="min-w-0 rounded-2xl border p-4 ${border}">
@@ -2874,7 +2843,11 @@ function renderMacroLetraMenu(scenario) {
   const list = document.getElementById('macro-letras-list');
   const pick = scenario.pick;
   if (criterion) criterion.textContent = pick.criterion || '';
-  if (chosen) chosen.textContent = formatLetraElegida(pick);
+  if (chosen) {
+    chosen.textContent = pick.letter
+      ? `${pick.letter.ticker}, vence ${shortVencimiento(pick.letter.vencimiento || pick.letter.maturity)}, ${pick.letter.diasHoy} días`
+      : 'No hay una letra vigente.';
+  }
   if (warning) {
     const text = scenario.warning || '';
     warning.textContent = text;
@@ -2894,12 +2867,12 @@ function renderMacroLetraMenu(scenario) {
     return `<tr class="${selected ? 'bg-sky-500/10' : ''}">
       <td class="py-1.5 pr-3 font-mono font-bold text-white">${escapeHtml(letter.ticker)}</td>
       <td class="py-1.5 pr-3 text-slate-300">${escapeHtml(vto)}</td>
-      <td class="py-1.5 pr-3 font-mono text-slate-200">${letter.dias || letter.diasHoy}</td>
+      <td class="py-1.5 pr-3 font-mono text-slate-200">${letter.diasHoy}</td>
       <td class="py-1.5 pr-3 font-mono text-slate-200">${formatPercentPoints(letter.tna)}</td>
       <td class="py-1.5 pr-3 font-mono text-slate-200">${formatPercentPoints(net.tnaNeta)}</td>
       <td class="py-1.5 text-right">
         <button type="button" data-letra="${escapeHtml(letter.ticker)}" onclick="selectMacroLetra('${escapeHtml(letter.ticker)}')" class="text-[10px] font-semibold ${selected ? 'text-sky-300' : 'text-slate-400 hover:text-white'}">
-          ${selected ? (pick.mode === 'letra' ? 'Elegida' : 'Más cercana') : 'Elegir'}
+          ${selected ? (pick.manual ? 'Elegida' : 'Más cercana') : 'Elegir'}
         </button>
       </td>
     </tr>`;
@@ -2942,7 +2915,7 @@ function renderMacroLetraCard(scenario) {
       <div class="flex items-start justify-between gap-2 mb-3">
         <div class="min-w-0">
           <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">${scenario.comparable ? 'Letra elegida' : 'Letra más cercana'}</p>
-          <h5 class="font-bold text-white text-sm leading-snug">${escapeHtml(scenario.ticker)}${scenario.vtoDays ? ' · ' + scenario.vtoDays + ' días' : ''}</h5>
+          <h5 class="font-bold text-white text-sm leading-snug">${escapeHtml(scenario.ticker)}${scenario.letraVto ? ' · vence ' + escapeHtml(scenario.letraVto) : ''}${scenario.letraDiasCuenta ? ' · ' + scenario.letraDiasCuenta + ' días' : ''}</h5>
           <p class="text-[11px] text-slate-400 mt-0.5">TNA bruta ${formatPercentPoints(quote.tnaBruta)} · neta ${formatPercentPoints(quote.tnaNeta)}</p>
         </div>
         ${badge}
@@ -3071,7 +3044,7 @@ function buildLeadPayload(contact) {
     const scenario = getMacroLetraScenario();
     const bankTotal = scenario.bank && scenario.bank.total != null ? roundMoney(scenario.bank.total) : null;
     const letraTotal = scenario.letra.total == null ? null : roundMoney(scenario.letra.total);
-    const delta = (bankTotal != null && letraTotal != null) ? Math.round((letraTotal - bankTotal) * 100) / 100 : null;
+    const delta = null;
     return {
       ...base,
       currency: 'ARS',
@@ -3096,7 +3069,7 @@ function buildLeadPayload(contact) {
       conviene: scenario.conviene,
       tna: scenario.letra.tnaNeta,
       rendimiento: delta == null ? 0 : Math.round(delta),
-      resumen: `Macro vs ${scenario.ticker} · ${scenario.bankLabel} ${bankTotal == null ? 'N/A' : formatMoneyARS(bankTotal)} · Letra neta ${letraTotal == null ? 'N/A' : formatMoneyARS(letraTotal)} · Conviene: ${scenario.conviene}`
+      resumen: `Macro vs ${scenario.ticker} · fijo ${scenario.bankDays}d TNA ${scenario.bank ? formatPercentPoints(scenario.bank.tna) : 'N/A'} · letra neta ${scenario.letra.tnaNeta == null ? 'N/A' : formatPercentPoints(scenario.letra.tnaNeta)} · Conviene: ${scenario.conviene}. Los plazos son distintos: se compara la tasa.`
     };
   }
 

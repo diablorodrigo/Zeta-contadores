@@ -40,9 +40,10 @@
  * La curva trae cada letra con precio y payoff. La de referencia de la
  * tarjeta LECAP (la más corta que llega a 30 días de liquidación) sigue
  * siendo el default de esa tarjeta. La comparación contra el plazo fijo
- * no queda atada a esa letra: el comparador elige por los días desde la
- * liquidación hasta el vencimiento, el mismo plazo que usan la letra y
- * el plazo fijo. La TNA publicada sigue saliendo de esa liquidación.
+ * no queda atada a esa letra: pickLecapForPlazo elige, para el plazo
+ * pedido, la vigente cuyo vencimiento cae más cerca. Los días de ese
+ * calce se cuentan de hoy (ART) al vencimiento real. La TNA publicada
+ * sigue saliendo de la liquidación 24 hs y no se recalcula.
  * Si no hay ninguna letra, sigue el respaldo de config.js. Una letra
  * con vencimiento anterior a hoy no entra.
  */
@@ -125,11 +126,7 @@ var LECAP_MAX_GAP_DAYS = 15;
 
 var LECAP_PICK_CRITERION = 'Modo por plazo: entre las letras que todavía no vencieron, se elige la de vencimiento más cercano a los días pedidos. Los días corren de hoy al vencimiento real. Si dos quedan a la misma distancia, queda la que no se pasa. Calza si la diferencia es de hasta 15 días. Si no calza, no se compara contra esa letra como si fuera el plazo pedido.';
 
-var LECAP_MACRO_PICK_CRITERION = 'Modo por plazo: se elige la letra cuyo vencimiento, contado desde la liquidación, queda más cerca de los días pedidos. Si no calza (más de 15 días), no se la compara como si cubriera ese plazo. Si calza, la letra y el plazo fijo corren los días de la letra desde la liquidación, no los días tipeados.';
-
 var LECAP_LETTER_MODE = 'Modo por letra: el plazo es la cantidad de días de hoy al vencimiento de la letra elegida. La TNA neta, los costos y el plazo fijo usan esos días.';
-
-var LECAP_MACRO_LETTER_MODE = 'Modo por letra: el plazo es la cantidad de días desde la liquidación hasta el vencimiento. La letra y el plazo fijo usan esos mismos días. El default es la más corta con al menos 30 días desde la liquidación.';
 
 function lecapFinite(value) {
   var n = Number(value);
@@ -539,50 +536,15 @@ function tradableLecaps(letters, now) {
   return menu;
 }
 
-function lecapMatchDays(letter, daysKey) {
-  if (daysKey === 'dias') {
-    var settled = lecapFinite(letter && letter.dias);
-    if (settled != null && settled > 0) return settled;
-  }
-  return lecapFinite(letter && letter.diasHoy);
-}
-
-function preferLecap(candidate, incumbent, plazo, daysKey) {
-  var daysC = lecapMatchDays(candidate, daysKey);
-  var daysI = lecapMatchDays(incumbent, daysKey);
-  var gapC = Math.abs(daysC - plazo);
-  var gapI = Math.abs(daysI - plazo);
+function preferLecap(candidate, incumbent, plazo) {
+  var gapC = Math.abs(candidate.diasHoy - plazo);
+  var gapI = Math.abs(incumbent.diasHoy - plazo);
   if (gapC !== gapI) return gapC < gapI;
-  var withinC = daysC <= plazo;
-  var withinI = daysI <= plazo;
+  var withinC = candidate.diasHoy <= plazo;
+  var withinI = incumbent.diasHoy <= plazo;
   if (withinC !== withinI) return withinC;
-  if (daysC !== daysI) return daysC > daysI;
+  if (candidate.diasHoy !== incumbent.diasHoy) return candidate.diasHoy > incumbent.diasHoy;
   return String(candidate.ticker) < String(incumbent.ticker);
-}
-
-/**
- * Recalcula los días desde la liquidación vigente hasta el vencimiento.
- * No toca la TNA: solo el plazo con el que se compara.
- */
-function refreshLecapSettlementDays(letters, now) {
-  var calendar = quoteCalendar(now instanceof Date ? now : new Date(now || Date.now()));
-  if (!calendar || !calendar.settlement) return letters || [];
-  var out = [];
-  (letters || []).forEach(function (letter) {
-    var maturity = maturityIsoOf(letter);
-    if (!maturity) return;
-    var dias = daysBetweenIso(calendar.settlement, maturity);
-    if (!(dias >= 1)) return;
-    var copy = {};
-    Object.keys(letter).forEach(function (key) {
-      copy[key] = letter[key];
-    });
-    copy.maturity = maturity;
-    copy.dias = dias;
-    copy.settlement = calendar.settlement;
-    out.push(copy);
-  });
-  return out;
 }
 
 /**
@@ -596,9 +558,7 @@ function pickLecapForPlazo(letters, plazoDays, options) {
   var maxGap = lecapFinite(opts.maxGapDays);
   if (maxGap == null || maxGap < 0) maxGap = LECAP_MAX_GAP_DAYS;
   var today = lecapTodayIso(opts.today || new Date());
-  var daysKey = opts.daysKey === 'dias' ? 'dias' : 'diasHoy';
   var menu = tradableLecaps(letters, today);
-  if (daysKey === 'dias') menu = refreshLecapSettlementDays(menu, opts.today || new Date());
   var plazo = Math.round(Number(plazoDays));
   var base = {
     menu: menu,
@@ -610,9 +570,8 @@ function pickLecapForPlazo(letters, plazoDays, options) {
     manual: false,
     maxGapDays: maxGap,
     reason: 'sin-letras',
-    criterion: daysKey === 'dias' ? LECAP_MACRO_PICK_CRITERION : LECAP_PICK_CRITERION,
-    today: today,
-    daysKey: daysKey
+    criterion: LECAP_PICK_CRITERION,
+    today: today
   };
   if (!menu.length || !isFinite(plazo) || plazo < 1) return base;
 
@@ -628,11 +587,11 @@ function pickLecapForPlazo(letters, plazoDays, options) {
   if (!chosen) {
     chosen = menu[0];
     for (var j = 1; j < menu.length; j++) {
-      if (preferLecap(menu[j], chosen, plazo, daysKey)) chosen = menu[j];
+      if (preferLecap(menu[j], chosen, plazo)) chosen = menu[j];
     }
   }
 
-  var gapDays = lecapMatchDays(chosen, daysKey) - plazo;
+  var gapDays = chosen.diasHoy - plazo;
   var absGap = Math.abs(gapDays);
   return {
     menu: menu,
@@ -644,9 +603,8 @@ function pickLecapForPlazo(letters, plazoDays, options) {
     manual: !!forced,
     maxGapDays: maxGap,
     reason: forced ? (absGap <= maxGap ? 'manual' : 'manual-lejos') : (absGap <= maxGap ? 'calza' : 'lejos'),
-    criterion: daysKey === 'dias' ? LECAP_MACRO_PICK_CRITERION : LECAP_PICK_CRITERION,
-    today: today,
-    daysKey: daysKey
+    criterion: LECAP_PICK_CRITERION,
+    today: today
   };
 }
 
@@ -743,11 +701,7 @@ if (typeof module !== 'undefined' && module.exports) {
     LECAP_CONFIG_FALLBACK: LECAP_CONFIG_FALLBACK,
     LECAP_MAX_GAP_DAYS: LECAP_MAX_GAP_DAYS,
     LECAP_PICK_CRITERION: LECAP_PICK_CRITERION,
-    LECAP_MACRO_PICK_CRITERION: LECAP_MACRO_PICK_CRITERION,
     LECAP_LETTER_MODE: LECAP_LETTER_MODE,
-    LECAP_MACRO_LETTER_MODE: LECAP_MACRO_LETTER_MODE,
-    daysBetweenIso: daysBetweenIso,
-    refreshLecapSettlementDays: refreshLecapSettlementDays,
     LECAP_SOURCE_LABEL: LECAP_SOURCE_LABEL,
     isLecapTicker: isLecapTicker,
     quoteCalendar: quoteCalendar,

@@ -29,10 +29,6 @@
  * Solo si el plazo es de al menos 30 días y hay una TNA (tramo Macro o
  * la que el contador tipeó en la reunión). Por debajo de 30 días el lado
  * banco queda N/A: un plazo fijo tradicional no se contrata a menos días.
- *
- * El plazo de la comparación es el de la letra desde su liquidación.
- * El plazo fijo arranca ese mismo día y corre la misma cantidad de días.
- * No se estira un lado para igualar al otro.
  */
 
 function calcLetraNeta(monto, dias, tnaBruta, fees) {
@@ -177,114 +173,60 @@ function macroBandsFromArgentinaDatos(entities) {
   return bands.length ? bands : null;
 }
 
-function letraSettlementDays(letter) {
-  var days = Number(letter && letter.dias);
-  if (!isFinite(days) || days < 1) return null;
-  return Math.round(days);
-}
-
 /**
- * Default del comparador: la letra más corta con al menos minDias desde
- * la liquidación. Si ninguna llega, no se inventa un plazo fijo: queda
- * la más corta y el banco figura no disponible.
+ * Letra más cercana al plazo del fijo, por días de hoy al vencimiento.
+ * No mira la tasa. Empate: la de vencimiento más corto; después, el ticker.
  */
-function defaultMacroComparableLetter(menu, minDias) {
-  var min = Number(minDias);
-  if (!isFinite(min) || min < 1) min = 30;
-  var rows = menu || [];
-  var fallback = null;
-  for (var i = 0; i < rows.length; i++) {
-    var days = letraSettlementDays(rows[i]);
-    if (days == null) continue;
-    if (!fallback) fallback = rows[i];
-    if (days >= min) return rows[i];
-  }
-  return fallback;
-}
-
-/**
- * Horizonte del comparador. mode "letra" usa el vencimiento elegido.
- * mode "plazo" busca la letra más cercana en días de liquidación.
- * Si el plazo pedido no calza, la letra no entra y el banco sigue
- * con los días pedidos: no se finge que la letra cubre ese plazo.
- */
-function resolveMacroLetraHorizon(letters, options) {
-  var opts = options || {};
-  var minDias = Number(opts.minDias);
-  if (!isFinite(minDias) || minDias < 1) minDias = 30;
-  var mode = opts.mode === 'plazo' ? 'plazo' : 'letra';
-  var pickFn = typeof pickLecapForPlazo === 'function'
-    ? pickLecapForPlazo
-    : (typeof require === 'function' ? require('./lecap-yields.js').pickLecapForPlazo : null);
-  var resolveFn = typeof resolveLecapHorizon === 'function'
-    ? resolveLecapHorizon
-    : (typeof require === 'function' ? require('./lecap-yields.js').resolveLecapHorizon : null);
-  var refreshFn = typeof refreshLecapSettlementDays === 'function'
-    ? refreshLecapSettlementDays
-    : (typeof require === 'function' ? require('./lecap-yields.js').refreshLecapSettlementDays : null);
-
-  if (mode === 'plazo') {
-    var plazoPick = pickFn(letters, opts.plazoDays, {
-      today: opts.today,
-      ticker: opts.ticker,
-      maxGapDays: opts.maxGapDays,
-      daysKey: 'dias'
-    });
-    plazoPick.mode = 'plazo';
-    plazoPick.periodDays = plazoPick.letter ? letraSettlementDays(plazoPick.letter) : null;
-    plazoPick.comparable = !!(plazoPick.letter && (plazoPick.fit || plazoPick.manual));
-    return plazoPick;
-  }
-
-  var base = resolveFn(letters, {
-    mode: 'letra',
-    ticker: opts.ticker,
-    today: opts.today,
-    maxGapDays: opts.maxGapDays
-  });
-  var menu = refreshFn ? refreshFn(base.menu, opts.today || new Date()) : (base.menu || []);
-  var ticker = String(opts.ticker || '').toUpperCase();
-  var letter = null;
-  if (ticker) {
-    for (var i = 0; i < menu.length; i++) {
-      if (menu[i].ticker === ticker) letter = menu[i];
+function closestLetraToTerm(letters, termDays, today) {
+  var tradable = typeof tradableLecaps === 'function'
+    ? tradableLecaps
+    : (typeof require === 'function' ? require('./lecap-yields.js').tradableLecaps : null);
+  var menu = tradable ? tradable(letters, today || new Date()) : (letters || []);
+  var target = Math.round(Number(termDays));
+  if (!isFinite(target) || target < 1) return null;
+  var best = null;
+  menu.forEach(function (letter) {
+    var days = Number(letter && letter.diasHoy);
+    if (!(days >= 1)) return;
+    if (!best) {
+      best = letter;
+      return;
     }
-  }
-  var defaulted = false;
-  if (!letter) {
-    letter = defaultMacroComparableLetter(menu, minDias);
-    defaulted = !!letter;
-  }
-  var periodDays = letter ? letraSettlementDays(letter) : null;
-  return {
-    mode: 'letra',
-    menu: menu,
-    letter: letter,
-    plazo: periodDays,
-    periodDays: periodDays,
-    gapDays: 0,
-    absGap: 0,
-    fit: !!letter,
-    manual: !!ticker && !!letter,
-    defaulted: defaulted,
-    maxGapDays: base.maxGapDays,
-    reason: letter ? (periodDays != null && periodDays < minDias ? 'bajo-minimo' : 'por-letra') : 'sin-letras',
-    criterion: typeof LECAP_MACRO_LETTER_MODE !== 'undefined'
-      ? LECAP_MACRO_LETTER_MODE
-      : 'Modo por letra: días desde la liquidación.',
-    today: base.today,
-    comparable: !!letter,
-    daysKey: 'dias'
-  };
+    var gap = Math.abs(days - target);
+    var bestGap = Math.abs(Number(best.diasHoy) - target);
+    if (gap < bestGap) best = letter;
+    else if (gap === bestGap && days < Number(best.diasHoy)) best = letter;
+    else if (gap === bestGap && days === Number(best.diasHoy) && String(letter.ticker) < String(best.ticker)) best = letter;
+  });
+  return best;
 }
 
-function macroComparisonDays(pick, requestedDays) {
-  if (pick && pick.comparable && pick.letter) {
-    var period = letraSettlementDays(pick.letter);
-    if (period != null) return period;
+function findLetraByTicker(letters, ticker, today) {
+  var tradable = typeof tradableLecaps === 'function'
+    ? tradableLecaps
+    : (typeof require === 'function' ? require('./lecap-yields.js').tradableLecaps : null);
+  var menu = tradable ? tradable(letters, today || new Date()) : (letters || []);
+  var want = String(ticker || '').toUpperCase();
+  if (!want) return null;
+  for (var i = 0; i < menu.length; i++) {
+    if (menu[i].ticker === want) return menu[i];
   }
-  var requested = Math.round(Number(requestedDays));
-  return isFinite(requested) && requested > 0 ? requested : null;
+  return null;
+}
+
+/**
+ * Quién paga más se decide por tasa: TNA neta de la letra contra TNA
+ * del plazo fijo. Los plazos son distintos, así que no se comparan pesos.
+ */
+function compareMacroLetraByRate(letraNetTna, bankTna) {
+  var letra = Number(letraNetTna);
+  var bank = Number(bankTna);
+  if (!isFinite(letra) || !isFinite(bank)) {
+    return { winner: null, diffPp: null };
+  }
+  var diff = Math.round((letra - bank) * 100) / 100;
+  if (Math.abs(diff) < 0.005) return { winner: 'empate', diffPp: 0 };
+  return { winner: diff > 0 ? 'letra' : 'banco', diffPp: diff };
 }
 
 if (typeof module !== 'undefined' && module.exports) {
@@ -293,9 +235,8 @@ if (typeof module !== 'undefined' && module.exports) {
     calcPlazoFijoSimple: calcPlazoFijoSimple,
     pickMacroBand: pickMacroBand,
     macroBandsFromArgentinaDatos: macroBandsFromArgentinaDatos,
-    letraSettlementDays: letraSettlementDays,
-    defaultMacroComparableLetter: defaultMacroComparableLetter,
-    resolveMacroLetraHorizon: resolveMacroLetraHorizon,
-    macroComparisonDays: macroComparisonDays
+    closestLetraToTerm: closestLetraToTerm,
+    findLetraByTicker: findLetraByTicker,
+    compareMacroLetraByRate: compareMacroLetraByRate
   };
 }

@@ -402,41 +402,15 @@
               </div>
 
               <div id="plazo-pills-macro" class="hidden">
-                <div class="grid grid-cols-3 sm:grid-cols-6 gap-2 mt-3.5">
-                  <button type="button" onclick="setMacroPlazo(15)" class="plazo-pill p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-center border border-slate-700 transition cursor-pointer" data-days="15">
-                    <span class="block text-xs font-bold text-white">15d</span>
-                  </button>
+                <p class="text-[11px] font-semibold text-slate-400 mt-3.5 mb-2">Plazo del plazo fijo</p>
+                <div class="grid grid-cols-2 gap-2">
                   <button type="button" onclick="setMacroPlazo(30)" class="plazo-pill p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-center border border-slate-700 transition cursor-pointer" data-days="30">
-                    <span class="block text-xs font-bold text-white">30d</span>
-                    <span class="block text-[10px] text-slate-400">Mín. PF</span>
-                  </button>
-                  <button type="button" onclick="useLetraVto()" id="macro-pill-vto" class="plazo-pill p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-center border border-slate-700 transition cursor-pointer" data-days="35">
-                    <span data-vto-label class="block text-xs font-bold text-white">35d</span>
-                    <span data-vto-sub class="block text-[10px] text-slate-400">Referencia</span>
+                    <span class="block text-xs font-bold text-white">30 días</span>
                   </button>
                   <button type="button" onclick="setMacroPlazo(60)" class="plazo-pill p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-center border border-slate-700 transition cursor-pointer" data-days="60">
-                    <span class="block text-xs font-bold text-white">60d</span>
-                  </button>
-                  <button type="button" onclick="setMacroPlazo(90)" class="plazo-pill p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-center border border-slate-700 transition cursor-pointer" data-days="90">
-                    <span class="block text-xs font-bold text-white">90d</span>
-                  </button>
-                  <button type="button" onclick="setMacroPlazo(180)" class="plazo-pill p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-center border border-slate-700 transition cursor-pointer" data-days="180">
-                    <span class="block text-xs font-bold text-white">180d</span>
+                    <span class="block text-xs font-bold text-white">60 días</span>
                   </button>
                 </div>
-              </div>
-
-              <div id="macro-plazo-direct" class="hidden mt-3.5">
-                <label for="input-plazo-macro" id="label-plazo-macro" class="block text-xs font-semibold text-slate-400 mb-1.5">Días desde la liquidación</label>
-                <input
-                  id="input-plazo-macro"
-                  type="number"
-                  min="1"
-                  max="365"
-                  step="1"
-                  inputmode="numeric"
-                  class="w-full sm:w-36 px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono text-sm outline-none focus:border-sky-500"
-                >
               </div>
               <div id="cheque-plazo-direct" class="hidden mt-3.5">
                 <label for="input-plazo-cheque" class="block text-xs font-semibold text-slate-400 mb-1.5">Días exactos</label>
@@ -936,8 +910,8 @@
               <p id="macro-letra-warning" class="hidden rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-[11px] leading-relaxed text-amber-200"></p>
               <div id="macro-letras-list" class="rounded-2xl border border-slate-800 bg-slate-950/40 p-3"></div>
             </div>
-            <p id="macro-comparison-note" class="text-xs text-slate-400 mb-1.5">Mismo capital y mismos días para los tres lados.</p>
-            <p id="macro-breakeven" class="text-[11px] text-slate-400 mb-4 leading-relaxed"></p>
+            <p id="macro-comparison-note" class="text-xs text-slate-400 mb-1.5">Los plazos son distintos: se compara la tasa, no la plata al vencimiento.</p>
+            <p id="macro-breakeven" class="hidden text-[11px] text-slate-400 mb-4 leading-relaxed"></p>
             <div id="macro-comparison-grid" class="grid grid-cols-1 md:grid-cols-3 gap-3.5"></div>
             <p class="mt-4 text-[11px] text-slate-500 leading-relaxed">
               Simulación orientativa, no es consejo de inversión. Zeta Finance CNV 2103.
@@ -993,7 +967,7 @@
           <div id="macro-result-stack" class="hidden">
             <div class="zc-hero-card bg-gradient-to-br from-sky-950/80 via-slate-900 to-slate-900 border border-sky-500/35 rounded-3xl p-6 sm:p-7">
               <div class="flex items-center justify-between gap-2 mb-3">
-                <span id="macro-hero-kicker" class="text-[11px] font-bold tracking-wider uppercase text-sky-300">Diferencia a cobrar</span>
+                <span id="macro-hero-kicker" class="text-[11px] font-bold tracking-wider uppercase text-sky-300">Tasa más alta</span>
                 <span id="macro-winner-badge" class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Conviene</span>
               </div>
               <div id="macro-hero-delta" class="zc-hero-figure text-4xl sm:text-[2.75rem] font-extrabold text-emerald-400">—</div>
