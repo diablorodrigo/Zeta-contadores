@@ -113,10 +113,13 @@ test('una serie viva del BCRA pisa solo esa serie', () => {
 });
 
 test('la TNA de la foto de letras reproduce lecap_tir y sin precio queda fechada', () => {
+  const { chequePayoffForYield } = require('./cheque-market.js');
   CHEQUE_LECAP_FLOWS.forEach((flow) => {
-    const y = yieldFromPayoff(flow.precio, flow.pagoFinal, flow.dias);
+    const payoff = chequePayoffForYield(flow);
+    const y = yieldFromPayoff(flow.precio, payoff, flow.dias);
     assert.equal(Math.round(y.tna * 100) / 100, flow.tna);
     assert.equal(Math.round(y.tea * 100) / 100, flow.tea);
+    assert.equal(Math.round(payoff * 100) / 100, flow.pagoFinal);
   });
 
   const stale = buildChequeLecapQuotes({ settlement: '2026-12-30' });
@@ -136,7 +139,14 @@ test('la TNA de la foto de letras reproduce lecap_tir y sin precio queda fechada
   const s29 = live.letters.find((letter) => letter.ticker === 'S29E7');
   assert.equal(s29.fuente, 'data912');
   assert.equal(s29.stale, false);
-  assert.equal(s29.tna, 25.57);
+  assert.equal(s29.tna, 25.63);
+  assert.equal(s29.precio, 109.381);
+
+  const ignoresAsk = buildChequeLecapQuotes({
+    settlement: '2026-12-30',
+    data912Rows: [{ symbol: 'S29E7', c: 109.381, v: 10, px_bid: 109.381, px_ask: 109.46 }]
+  });
+  assert.equal(ignoresAsk.letters.find((letter) => letter.ticker === 'S29E7').precio, 109.381);
   const other = live.letters.find((letter) => letter.ticker === 'S16F7');
   assert.equal(other.fuente, 'cargado');
   assert.equal(other.stale, true);
@@ -162,7 +172,7 @@ test('una letra ya vencida no entra y los días salen de la liquidación', () =>
   const foto = quotes.letters.find((letter) => letter.ticker === 'S16F7');
   assert.equal(foto.fuente, 'cargado');
   assert.equal(foto.dias, 69);
-  assert.equal(foto.tna, 26.01);
+  assert.equal(foto.tna, 25.99);
   assert.equal(quotes.liquidacion, '2026-12-09');
 
   const calendar = quoteCalendar(new Date('2026-12-07T21:56:00.000Z'));

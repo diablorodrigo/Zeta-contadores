@@ -57,10 +57,11 @@ const ZETA_CONFIG = {
     defaultCaucionTNA: 20.0,
     plazoFijoTNA: 19.5, // Referencia: Banco Macro vigente 30-59 días, 19,5% (< $5M) / 20% (>= $5M)
     // Respaldo ("referencia") si Data912 y BYMA no traen precio. Cierre del
-    // 29/12/2026, Data912, precio ask, liquidación 30/12. Referencia S29E7
-    // (30 días): TNA 24,68%, TEA 27,67%, TEM de mercado 2,03% (la de emisión
-    // es 2,25%). Paga 111,68 cada 100 nominales el 29/01/2027.
-    lecapTNA: 24.68,
+    // 29/12/2026, Data912, último operado, liquidación 30/12. Referencia S29E7
+    // (30 días): TNA 25,63%, TEA 28,87%, TEM de mercado 2,11% (la de emisión
+    // es 2,25%). Paga 111,68 cada 100 nominales el 29/01/2027. La TNA usa el
+    // payoff sin redondear (111,684903).
+    lecapTNA: 25.63,
     lecapDetails: {
       ticker: "S29E7",
       maturity: "2027-01-29",
@@ -68,23 +69,23 @@ const ZETA_CONFIG = {
       nombre: "LECAP Vto. 29/01/2027",
       diasAlVencimiento: 30,
       settlement: "2026-12-30",
-      precio: 109.46,
-      precioFuente: "ask",
+      precio: 109.381,
+      precioFuente: "ultimo",
       payoffPor100: 111.68,
       temPct: 2.25,
-      temMercado: 2.03,
-      tna: 24.68,
-      tea: 27.67,
-      tir: 27.67,
+      temMercado: 2.11,
+      tna: 25.63,
+      tea: 28.87,
+      tir: 28.87,
       fuente: "config"
     },
     lecaps: [
-      { ticker: "S29E7", tna: 24.68, tea: 27.67, tir: 27.67, temMercado: 2.03, dias: 30, settlement: "2026-12-30", maturity: "2027-01-29", vencimiento: "29/01/2027", precio: 109.46, precioFuente: "ask", payoffPor100: 111.68, fuente: "config" },
-      { ticker: "S16F7", tna: 26.01, tea: 29.14, tir: 29.14, temMercado: 2.12, dias: 48, settlement: "2026-12-30", maturity: "2027-02-16", vencimiento: "16/02/2027", precio: 102.175, precioFuente: "ask", payoffPor100: 105.67, fuente: "config" },
-      { ticker: "S26F7", tna: 26.25, tea: 29.33, tir: 29.33, temMercado: 2.14, dias: 58, settlement: "2026-12-30", maturity: "2027-02-26", vencimiento: "26/02/2027", precio: 104.03, precioFuente: "ask", payoffPor100: 108.37, fuente: "config" },
-      { ticker: "S16A7", tna: 26.90, tea: 29.55, tir: 29.55, temMercado: 2.15, dias: 107, settlement: "2026-12-30", maturity: "2027-04-16", vencimiento: "16/04/2027", precio: 101.83, precioFuente: "ask", payoffPor100: 109.86, fuente: "config" },
-      { ticker: "S16L7", tna: 28.94, tea: 30.84, tir: 30.84, temMercado: 2.23, dias: 198, settlement: "2026-12-30", maturity: "2027-07-16", vencimiento: "16/07/2027", precio: 104.10, precioFuente: "ask", payoffPor100: 120.44, fuente: "config" },
-      { ticker: "S31G7", tna: 30.70, tea: 32.22, tir: 32.22, temMercado: 2.32, dias: 244, settlement: "2026-12-30", maturity: "2027-08-31", vencimiento: "31/08/2027", precio: 103.29, precioFuente: "ask", payoffPor100: 124.49, fuente: "config" }
+      { ticker: "S29E7", tna: 25.63, tea: 28.87, tir: 28.87, temMercado: 2.11, dias: 30, settlement: "2026-12-30", maturity: "2027-01-29", vencimiento: "29/01/2027", precio: 109.381, precioFuente: "ultimo", payoffPor100: 111.68, fuente: "config" },
+      { ticker: "S16F7", tna: 25.99, tea: 29.12, tir: 29.12, temMercado: 2.12, dias: 48, settlement: "2026-12-30", maturity: "2027-02-16", vencimiento: "16/02/2027", precio: 102.175, precioFuente: "ultimo", payoffPor100: 105.67, fuente: "config" },
+      { ticker: "S26F7", tna: 26.24, tea: 29.31, tir: 29.31, temMercado: 2.14, dias: 58, settlement: "2026-12-30", maturity: "2027-02-26", vencimiento: "26/02/2027", precio: 104.03, precioFuente: "ultimo", payoffPor100: 108.37, fuente: "config" },
+      { ticker: "S16A7", tna: 26.92, tea: 29.57, tir: 29.57, temMercado: 2.15, dias: 107, settlement: "2026-12-30", maturity: "2027-04-16", vencimiento: "16/04/2027", precio: 101.83, precioFuente: "ultimo", payoffPor100: 109.86, fuente: "config" },
+      { ticker: "S16L7", tna: 28.94, tea: 30.84, tir: 30.84, temMercado: 2.23, dias: 198, settlement: "2026-12-30", maturity: "2027-07-16", vencimiento: "16/07/2027", precio: 104.10, precioFuente: "ultimo", payoffPor100: 120.44, fuente: "config" },
+      { ticker: "S31G7", tna: 30.70, tea: 32.21, tir: 32.21, temMercado: 2.32, dias: 244, settlement: "2026-12-30", maturity: "2027-08-31", vencimiento: "31/08/2027", precio: 103.29, precioFuente: "ultimo", payoffPor100: 124.49, fuente: "config" }
     ],
     usdRateAnnual: 5.0, // Tasa fija en dólares
     // Respaldo del FCI de liquidez. Cuotaparte de Balanz Capital Money Market
@@ -206,9 +207,10 @@ const ZETA_CONFIG = {
   },
 
   // Plazo fijo Banco Macro vs letra corta. Las fórmulas están en macro-vs-letra.js.
-  // Los tramos son un ejemplo editable (ArgentinaDatos, BANCO MACRO, oct 2026,
-  // banda chica ~19,5% a 30 días hasta $5 M). Si /api/rates trae macroPlazoFijoBands,
-  // esas filas pisan estos presets hasta que el contador edite la TNA en la reunión.
+  // Respaldo: Banca Internet/App, vigencia 29/12/2026.
+  // https://www.macro.com.ar/tasas-plazo-fijo
+  // Si /api/rates trae macroPlazoFijoBands, esas filas pisan estos presets
+  // hasta que el contador edite la TNA en la reunión.
   // La TNA bruta de la letra sale de marketRates.lecapTNA (config o /api/rates).
   //
   // La comisión, el IVA y los derechos de la letra salen de brokerCosts.
@@ -216,29 +218,30 @@ const ZETA_CONFIG = {
   // La membresía mensual no se prorratea.
   macroVsLetra: {
     bankLabel: "Banco Macro",
-    // Tramos verificados en el PDF oficial de Macro (Banca Internet/App), "Fecha Vigencia: 28/10/2026":
-    // https://www.macro.com.ar/1517360615001/tasas_plazo_fijo.pdf  ·  30-35 días: 19,5% hasta $4.999.999,99; 20% desde $5 M.
-    verificadoAl: "2026-10-28",
+    // Tramos verificados en Macro Banca Internet/App, "Fecha Vigencia: 29/12/2026":
+    // https://www.macro.com.ar/tasas-plazo-fijo
+    // 30-59 días: 23% hasta $4.999.999,99; 23,5% desde $5 M.
+    verificadoAl: "2026-12-29",
     minDias: 30,
     // La letra calza si el vencimiento queda a lo sumo a estos días del plazo.
     maxGapDays: 15,
     bands: [
-      { montoMin: 1, montoMax: 4999999.99, plazoMin: 30, plazoMax: 35, tna: 19.5 },
-      { montoMin: 5000000, montoMax: null, plazoMin: 30, plazoMax: 35, tna: 20 },
-      { montoMin: 1, montoMax: 4999999.99, plazoMin: 36, plazoMax: 44, tna: 19.5 },
-      { montoMin: 5000000, montoMax: null, plazoMin: 36, plazoMax: 44, tna: 20 },
-      { montoMin: 1, montoMax: 4999999.99, plazoMin: 45, plazoMax: 59, tna: 19.5 },
-      { montoMin: 5000000, montoMax: null, plazoMin: 45, plazoMax: 59, tna: 20 },
-      { montoMin: 1, montoMax: 4999999.99, plazoMin: 60, plazoMax: 89, tna: 20 },
-      { montoMin: 5000000, montoMax: null, plazoMin: 60, plazoMax: 89, tna: 20.5 },
-      { montoMin: 1, montoMax: 4999999.99, plazoMin: 90, plazoMax: 119, tna: 20 },
-      { montoMin: 5000000, montoMax: null, plazoMin: 90, plazoMax: 119, tna: 20.5 },
-      { montoMin: 1, montoMax: 4999999.99, plazoMin: 120, plazoMax: 179, tna: 21 },
-      { montoMin: 5000000, montoMax: null, plazoMin: 120, plazoMax: 179, tna: 21.5 },
-      { montoMin: 1, montoMax: 4999999.99, plazoMin: 180, plazoMax: 270, tna: 21 },
-      { montoMin: 5000000, montoMax: null, plazoMin: 180, plazoMax: 270, tna: 21.5 },
-      { montoMin: 1, montoMax: 4999999.99, plazoMin: 271, plazoMax: 365, tna: 21.5 },
-      { montoMin: 5000000, montoMax: null, plazoMin: 271, plazoMax: 365, tna: 22 }
+      { montoMin: 1, montoMax: 4999999.99, plazoMin: 30, plazoMax: 35, tna: 23 },
+      { montoMin: 5000000, montoMax: null, plazoMin: 30, plazoMax: 35, tna: 23.5 },
+      { montoMin: 1, montoMax: 4999999.99, plazoMin: 36, plazoMax: 44, tna: 23 },
+      { montoMin: 5000000, montoMax: null, plazoMin: 36, plazoMax: 44, tna: 23.5 },
+      { montoMin: 1, montoMax: 4999999.99, plazoMin: 45, plazoMax: 59, tna: 23 },
+      { montoMin: 5000000, montoMax: null, plazoMin: 45, plazoMax: 59, tna: 23.5 },
+      { montoMin: 1, montoMax: 4999999.99, plazoMin: 60, plazoMax: 89, tna: 21.75 },
+      { montoMin: 5000000, montoMax: null, plazoMin: 60, plazoMax: 89, tna: 22.25 },
+      { montoMin: 1, montoMax: 4999999.99, plazoMin: 90, plazoMax: 119, tna: 21.75 },
+      { montoMin: 5000000, montoMax: null, plazoMin: 90, plazoMax: 119, tna: 22.25 },
+      { montoMin: 1, montoMax: 4999999.99, plazoMin: 120, plazoMax: 179, tna: 22.75 },
+      { montoMin: 5000000, montoMax: null, plazoMin: 120, plazoMax: 179, tna: 23.25 },
+      { montoMin: 1, montoMax: 4999999.99, plazoMin: 180, plazoMax: 270, tna: 22.75 },
+      { montoMin: 5000000, montoMax: null, plazoMin: 180, plazoMax: 270, tna: 23.25 },
+      { montoMin: 1, montoMax: 4999999.99, plazoMin: 271, plazoMax: 365, tna: 23.25 },
+      { montoMin: 5000000, montoMax: null, plazoMin: 271, plazoMax: 365, tna: 23.75 }
     ],
     letra: {
       brokerLabel: "Balanz",

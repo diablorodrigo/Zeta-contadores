@@ -5,13 +5,13 @@
  *   GET https://api.bcra.gob.ar/estadisticas/v4.0/monetarias?limit=3000
  * Si no responde, queda la foto del 28/10/2026 (fechas de cada serie).
  *
- * Letras: el precio sale de Data912 GET /live/arg_notes. El pago final es
- * el de la TEM de licitación de la Secretaría de Finanzas, capitalizada
- * 30/360, contrastado con el flujo publicado. Sin precio en vivo se
- * muestra la foto del 29/12/2026, con su fecha, y no se la presenta como
- * cotización de hoy. Una letra con vencimiento en o antes de la liquidación
- * no entra, ni en la foto ni con precio vivo. Los días se cuentan desde
- * esa liquidación.
+ * Letras: el precio sale de Data912 GET /live/arg_notes, último operado.
+ * El pago final es el de la TEM de licitación de la Secretaría de Finanzas,
+ * capitalizada 30/360, contrastado con el flujo publicado. La TNA y la TEA
+ * usan ese payoff sin redondear. Sin precio en vivo se muestra la foto del
+ * 29/12/2026, con su fecha, y no se la presenta como cotización de hoy.
+ * Una letra con vencimiento en o antes de la liquidación no entra, ni en
+ * la foto ni con precio vivo. Los días se cuentan desde esa liquidación.
  */
 
 var BCRA_SERIES = [
@@ -43,17 +43,20 @@ var CHEQUE_LECAP_AS_OF = '2026-12-29';
 var CHEQUE_LECAP_LIQUIDACION = '2026-12-30';
 var CHEQUE_LECAP_FLUJO_NOTA = 'Los pagos finales salen de la TEM de licitación de la Secretaría de Finanzas, capitalizada 30/360, y coinciden con el flujo publicado.';
 
+// pagoFinal es el flujo publicado (2 decimales). La TNA y la TEA usan el
+// payoff técnico de temPct y emision. Precio: último operado Data912 del
+// 29/12/2026. TEM y emisión de BONCAP: ficha BYMA.
 var CHEQUE_LECAP_FLOWS = [
-  { ticker: 'T15E7', vencimiento: '2027-01-15', pagoFinal: 161.10, dias: 16, precio: 159.31, volumen: 47651378005, tna: 25.63, tea: 29.03 },
-  { ticker: 'S29E7', vencimiento: '2027-01-29', pagoFinal: 111.68, dias: 30, precio: 109.381, volumen: 87941966756, tna: 25.57, tea: 28.80 },
-  { ticker: 'S16F7', vencimiento: '2027-02-16', pagoFinal: 105.67, dias: 48, precio: 102.175, volumen: 34516266514, tna: 26.01, tea: 29.14 },
-  { ticker: 'S26F7', vencimiento: '2027-02-26', pagoFinal: 108.37, dias: 58, precio: 104.03, volumen: 5540732836, tna: 26.25, tea: 29.33 },
-  { ticker: 'S16A7', vencimiento: '2027-04-16', pagoFinal: 109.86, dias: 107, precio: 101.83, volumen: 33300296592, tna: 26.90, tea: 29.55 },
-  { ticker: 'T30A7', vencimiento: '2027-04-30', pagoFinal: 157.34, dias: 121, precio: 144.32, volumen: 22856112178, tna: 27.21, tea: 29.77 },
-  { ticker: 'T31Y7', vencimiento: '2027-05-31', pagoFinal: 151.56, dias: 152, precio: 136.29, volumen: 7914757520, tna: 26.90, tea: 29.05 },
-  { ticker: 'T30J7', vencimiento: '2027-06-30', pagoFinal: 156.04, dias: 182, precio: 137.22, volumen: 2493454427, tna: 27.51, tea: 29.40 },
-  { ticker: 'S16L7', vencimiento: '2027-07-16', pagoFinal: 120.44, dias: 198, precio: 104.10, volumen: 5328251601, tna: 28.94, tea: 30.84 },
-  { ticker: 'S31G7', vencimiento: '2027-08-31', pagoFinal: 124.49, dias: 244, precio: 103.29, volumen: 30251200904, tna: 30.70, tea: 32.22 }
+  { ticker: 'T15E7', vencimiento: '2027-01-15', emision: '2025-01-31', temPct: 2.05, pagoFinal: 161.10, dias: 16, precio: 159.31, volumen: 47651378005, tna: 25.69, tea: 29.10 },
+  { ticker: 'S29E7', vencimiento: '2027-01-29', emision: '2026-08-31', temPct: 2.25, pagoFinal: 111.68, dias: 30, precio: 109.381, volumen: 87941966756, tna: 25.63, tea: 28.87 },
+  { ticker: 'S16F7', vencimiento: '2027-02-16', emision: '2026-11-30', temPct: 2.20, pagoFinal: 105.67, dias: 48, precio: 102.175, volumen: 34516266514, tna: 25.99, tea: 29.12 },
+  { ticker: 'S26F7', vencimiento: '2027-02-26', emision: '2026-10-30', temPct: 2.10, pagoFinal: 108.37, dias: 58, precio: 104.03, volumen: 5540732836, tna: 26.24, tea: 29.31 },
+  { ticker: 'S16A7', vencimiento: '2027-04-16', emision: '2026-12-15', temPct: 2.36, pagoFinal: 109.86, dias: 107, precio: 101.83, volumen: 33300296592, tna: 26.92, tea: 29.57 },
+  { ticker: 'T30A7', vencimiento: '2027-04-30', emision: '2025-10-31', temPct: 2.55, pagoFinal: 157.34, dias: 121, precio: 144.32, volumen: 22856112178, tna: 27.22, tea: 29.77 },
+  { ticker: 'T31Y7', vencimiento: '2027-05-31', emision: '2025-12-15', temPct: 2.40, pagoFinal: 151.56, dias: 152, precio: 136.29, volumen: 7914757520, tna: 26.91, tea: 29.05 },
+  { ticker: 'T30J7', vencimiento: '2027-06-30', emision: '2026-01-16', temPct: 2.58, pagoFinal: 156.04, dias: 182, precio: 137.22, volumen: 2493454427, tna: 27.50, tea: 29.40 },
+  { ticker: 'S16L7', vencimiento: '2027-07-16', emision: '2026-11-30', temPct: 2.50, pagoFinal: 120.44, dias: 198, precio: 104.10, volumen: 5328251601, tna: 28.94, tea: 30.84 },
+  { ticker: 'S31G7', vencimiento: '2027-08-31', emision: '2026-12-15', temPct: 2.60, pagoFinal: 124.49, dias: 244, precio: 103.29, volumen: 30251200904, tna: 30.70, tea: 32.21 }
 ];
 
 function chequeMarketFinite(value) {
@@ -126,7 +129,33 @@ function priceFromData912Row(row) {
   var bid = chequeMarketFinite(row.px_bid);
   var ask = chequeMarketFinite(row.px_ask);
   if (bid != null && ask != null && bid > 0 && ask > 0) return (bid + ask) / 2;
+  if (ask != null && ask > 0) return ask;
+  if (bid != null && bid > 0) return bid;
   return null;
+}
+
+function chequeDays30360(issueIso, maturityIso) {
+  var issue = /^(\d{4})-(\d{2})-(\d{2})$/.exec(issueIso || '');
+  var maturity = /^(\d{4})-(\d{2})-(\d{2})$/.exec(maturityIso || '');
+  if (!issue || !maturity) return null;
+  var d1 = Number(issue[3]);
+  var d2 = Number(maturity[3]);
+  if (d1 === 31) d1 = 30;
+  if (d2 === 31 && d1 >= 30) d2 = 30;
+  return (Number(maturity[1]) - Number(issue[1])) * 360
+    + (Number(maturity[2]) - Number(issue[2])) * 30
+    + (d2 - d1);
+}
+
+function chequePayoffForYield(flow) {
+  var tem = chequeMarketFinite(flow && flow.temPct);
+  var days = chequeDays30360(flow && flow.emision, flow && flow.vencimiento);
+  if (tem != null && tem > 0 && days != null && days > 0) {
+    return 100 * Math.pow(1 + tem / 100, days / 30);
+  }
+  var exact = chequeMarketFinite(flow && flow.pagoFinalExact);
+  if (exact != null && exact > 0) return exact;
+  return chequeMarketFinite(flow && flow.pagoFinal);
 }
 
 function chequeDaysBetween(fromIso, toIso) {
@@ -153,6 +182,7 @@ function snapshotLecapLetter(flow) {
     ticker: flow.ticker,
     vencimiento: flow.vencimiento,
     pagoFinal: flow.pagoFinal,
+    pagoFinalExact: chequePayoffForYield(flow),
     dias: flow.dias,
     precio: flow.precio,
     volumen: flow.volumen,
@@ -205,13 +235,14 @@ function buildChequeLecapQuotes(input) {
     if (settlement && !(dias > 0)) return;
     var live = priceByTicker[String(flow.ticker).toUpperCase()];
     if (live && dias > 0) {
-      var y = yieldFromPayoff(live.precio, flow.pagoFinal, dias);
+      var y = yieldFromPayoff(live.precio, chequePayoffForYield(flow), dias);
       if (!y) return;
       liveCount += 1;
       letters.push({
         ticker: flow.ticker,
         vencimiento: flow.vencimiento,
         pagoFinal: flow.pagoFinal,
+        pagoFinalExact: chequePayoffForYield(flow),
         dias: dias,
         precio: live.precio,
         volumen: live.volumen,
@@ -345,6 +376,7 @@ if (typeof module !== 'undefined' && module.exports) {
     bcraPanelFromSources: bcraPanelFromSources,
     bcraSeriesByKey: bcraSeriesByKey,
     priceFromData912Row: priceFromData912Row,
+    chequePayoffForYield: chequePayoffForYield,
     yieldFromPayoff: yieldFromPayoff,
     buildChequeLecapQuotes: buildChequeLecapQuotes,
     pickClosestByDays: pickClosestByDays,

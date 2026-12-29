@@ -13,10 +13,11 @@
  * 3. Tramos de plazo fijo de BANCO MACRO (ArgentinaDatos /tasas/plazoFijo),
  *    para la comparación contra la letra corta. Si no viene la entidad, el
  *    cliente sigue con los presets de config.js.
- * 4. LECAP corta. Precio: Data912 /live/arg_notes y, si esa especie no viene,
- *    BYMA /free/lebacs (24 hs). TNA, TEA y TIR salen del precio, el vencimiento
- *    y el payoff capitalizado (ficha BYMA o TEM de licitación ya contrastada).
- *    Si las dos fuentes fallan, queda el respaldo de este archivo.
+ * 4. LECAP corta. Precio: último operado de Data912 /live/arg_notes y, si esa
+ *    especie no viene, BYMA /free/lebacs (24 hs). TNA, TEA y TIR salen del
+ *    precio, el vencimiento y el payoff capitalizado sin redondear (ficha BYMA
+ *    o TEM de licitación ya contrastada). Si las dos fuentes fallan, queda el
+ *    respaldo de este archivo.
  * 5. FCI de liquidez inmediata (Balanz Capital Money Market, clase A,
  *    T+0, pesos). La TNA sale de la cuotaparte CNV vía ArgentinaDatos,
  *    ventana de 7 días corridos. Si falla, queda el respaldo de este archivo.
@@ -91,10 +92,11 @@ export default async function handler(req, res) {
     plazoFijoTNA: 19.5,
     plazoFijoDetails: { fuente: 'referencia', fecha: null },
     // Respaldo ("referencia") si Data912 y BYMA no traen precio. Cierre del
-    // 29/12/2026, Data912, precio ask, liquidación 30/12. Referencia S29E7
-    // (30 días): TNA 24,68%, TEA 27,67%, TEM de mercado 2,03% (la de emisión
-    // es 2,25%). Paga 111,68 cada 100 nominales el 29/01/2027.
-    lecapTNA: 24.68,
+    // 29/12/2026, Data912, último operado, liquidación 30/12. Referencia S29E7
+    // (30 días): TNA 25,63%, TEA 28,87%, TEM de mercado 2,11% (la de emisión
+    // es 2,25%). Paga 111,68 cada 100 nominales el 29/01/2027. La TNA usa el
+    // payoff sin redondear (111,684903).
+    lecapTNA: 25.63,
     lecapDetails: {
       ticker: "S29E7",
       maturity: "2027-01-29",
@@ -102,14 +104,14 @@ export default async function handler(req, res) {
       nombre: "LECAP Vto. 29/01/2027",
       diasAlVencimiento: 30,
       settlement: "2026-12-30",
-      precio: 109.46,
-      precioFuente: "ask",
+      precio: 109.381,
+      precioFuente: "ultimo",
       payoffPor100: 111.68,
       temPct: 2.25,
-      temMercado: 2.03,
-      tna: 24.68,
-      tea: 27.67,
-      tir: 27.67,
+      temMercado: 2.11,
+      tna: 25.63,
+      tea: 28.87,
+      tir: 28.87,
       fuente: "config"
     },
     lecaps: [],

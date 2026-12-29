@@ -167,10 +167,66 @@ function macroBandsFromArgentinaDatos(entities) {
       montoMax: tasa.montoMaximo == null ? null : Number(tasa.montoMaximo),
       plazoMin: plazoMin,
       plazoMax: tasa.plazoMaxDias == null ? null : Number(tasa.plazoMaxDias),
-      tna: Math.round(points * 10) / 10
+      tna: Math.round(points * 100) / 100
     });
   });
   return bands.length ? bands : null;
+}
+
+/**
+ * Letra más cercana al plazo del fijo, por días de hoy al vencimiento.
+ * No mira la tasa. Empate: la de vencimiento más corto; después, el ticker.
+ */
+function closestLetraToTerm(letters, termDays, today) {
+  var tradable = typeof tradableLecaps === 'function'
+    ? tradableLecaps
+    : (typeof require === 'function' ? require('./lecap-yields.js').tradableLecaps : null);
+  var menu = tradable ? tradable(letters, today || new Date()) : (letters || []);
+  var target = Math.round(Number(termDays));
+  if (!isFinite(target) || target < 1) return null;
+  var best = null;
+  menu.forEach(function (letter) {
+    var days = Number(letter && letter.diasHoy);
+    if (!(days >= 1)) return;
+    if (!best) {
+      best = letter;
+      return;
+    }
+    var gap = Math.abs(days - target);
+    var bestGap = Math.abs(Number(best.diasHoy) - target);
+    if (gap < bestGap) best = letter;
+    else if (gap === bestGap && days < Number(best.diasHoy)) best = letter;
+    else if (gap === bestGap && days === Number(best.diasHoy) && String(letter.ticker) < String(best.ticker)) best = letter;
+  });
+  return best;
+}
+
+function findLetraByTicker(letters, ticker, today) {
+  var tradable = typeof tradableLecaps === 'function'
+    ? tradableLecaps
+    : (typeof require === 'function' ? require('./lecap-yields.js').tradableLecaps : null);
+  var menu = tradable ? tradable(letters, today || new Date()) : (letters || []);
+  var want = String(ticker || '').toUpperCase();
+  if (!want) return null;
+  for (var i = 0; i < menu.length; i++) {
+    if (menu[i].ticker === want) return menu[i];
+  }
+  return null;
+}
+
+/**
+ * Quién paga más se decide por tasa: TNA neta de la letra contra TNA
+ * del plazo fijo. Los plazos son distintos, así que no se comparan pesos.
+ */
+function compareMacroLetraByRate(letraNetTna, bankTna) {
+  var letra = Number(letraNetTna);
+  var bank = Number(bankTna);
+  if (!isFinite(letra) || !isFinite(bank)) {
+    return { winner: null, diffPp: null };
+  }
+  var diff = Math.round((letra - bank) * 100) / 100;
+  if (Math.abs(diff) < 0.005) return { winner: 'empate', diffPp: 0 };
+  return { winner: diff > 0 ? 'letra' : 'banco', diffPp: diff };
 }
 
 if (typeof module !== 'undefined' && module.exports) {
@@ -178,6 +234,9 @@ if (typeof module !== 'undefined' && module.exports) {
     calcLetraNeta: calcLetraNeta,
     calcPlazoFijoSimple: calcPlazoFijoSimple,
     pickMacroBand: pickMacroBand,
-    macroBandsFromArgentinaDatos: macroBandsFromArgentinaDatos
+    macroBandsFromArgentinaDatos: macroBandsFromArgentinaDatos,
+    closestLetraToTerm: closestLetraToTerm,
+    findLetraByTicker: findLetraByTicker,
+    compareMacroLetraByRate: compareMacroLetraByRate
   };
 }

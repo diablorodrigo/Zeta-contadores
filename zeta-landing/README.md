@@ -27,7 +27,7 @@ Plataforma corporativa de colocación de liquidez transitoria con control de acc
 ## 📈 Alternativas de Inversión Configuradas (Régimen Actual de Mercado)
 
 - **Caución Bursátil:** Escalonada en ~20.5% a ~23.5% TNA (3d: 20.5%, 7d: 21.5%, 10d: 22.0%, 15d: 22.5%, 30d: 23.5%). Respaldo BYMA y liquidación T+0.
-- **LECAP Corta:** La más corta que llega a 30 días, para poder compararla con un plazo fijo. El respaldo escrito es **S29E7 al 24,68% TNA** (cierre 29/12/2026; TIR 27,67%; paga 111,68 cada 100 nominales). En vivo la pisa `/api/rates`.
+- **LECAP Corta:** La más corta que llega a 30 días, para poder compararla con un plazo fijo. El respaldo escrito es **S29E7 al 25,63% TNA** (cierre 29/12/2026, último operado 109,381; TIR 28,87%; paga 111,68 cada 100 nominales). En vivo la pisa `/api/rates`.
 - **Plazo Fijo Tradicional:** **~19.5% TNA** (promedio grandes bancos BNA / Galicia / Santander, inmovilizado a 30 días).
 - **Dólares (USD):** Toggle de moneda en el encabezado con colocación fija al 5.0% anual.
 - **Descuento de cheques:** compara un banco contra la propuesta Zeta, con el costo efectivo (TNA y TEA) y el líquido. Al lado de la tasa pactada están las referencias de cheques de septiembre 2026 (cargadas a mano) y las series del BCRA. Abajo se compara, al plazo del cheque, contra caución, plazo fijo y LECAP/Boncap.
@@ -74,12 +74,14 @@ Instrumento **Plazo fijo Macro vs letra corta**. Misma idea que el descuento de 
 En `config.js`, bloque `macroVsLetra`:
 
 - `bankLabel`: "Banco Macro". Se puede cambiar solo para la reunión.
-- `bands`: tramos de ejemplo (monto × días → TNA). El de 30 días hasta $5 M está en 19,5%. Si `/api/rates` trae `macroPlazoFijoBands` desde ArgentinaDatos, pisan estos presets hasta que el contador edite la TNA.
+- `bands`: respaldo de Banca Internet/App al 29/12/2026. El de 30 días hasta $5 M está en 23%. Si `/api/rates` trae `macroPlazoFijoBands` desde ArgentinaDatos, pisan estos presets hasta que el contador edite la TNA.
 - La comisión, el IVA y los derechos salen de `brokerCosts` (Balanz, editable). La letra descuenta una sola compra, con IVA, y el derecho BYMA de letras. La membresía mensual no entra.
 
-Hay dos modos, y la pantalla dice cuál está activo. **Por letra** (el que arranca): se elige una LECAP vigente y el plazo queda en los días de hoy a su vencimiento. Ese número es el que usan la TNA neta, los costos y el plazo fijo. El campo de días se muestra sincronizado y no se edita. **Por plazo**: si se escriben días a mano, vuelve la letra más cercana y el aviso cuando no calza. Las letras vencidas no entran. La misma elección vale para la LECAP suelta y para la fila de la letra cuando se la compara con la caución: la letra se cotiza hasta su vencimiento, no con los días de la caución. El descuento de cheques sigue con el plazo del cheque. La TNA bruta es la de esa letra. La neta descuenta la comisión de Balanz, el IVA y los derechos BYMA. En la reunión se pueden pisar la TNA de Macro, la TNA bruta, la comisión, el IVA y los derechos. No se guardan. El FCI de liquidez entra cuando la letra calza.
+El plazo fijo de este comparador ofrece solo 30 y 60 días. Su tasa, su interés y su vencimiento salen de ese plazo, no de la letra. La letra se elige de la lista y usa su vencimiento, sus días y su TNA reales: no se la estira para igualar al plazo fijo. Al abrir, el fijo está en 30 días y se preselecciona la letra cuyo vencimiento queda más cerca de ese plazo. Al pasar a 60, se vuelve a elegir la más cercana, salvo que el usuario haya elegido una letra a mano. La cercanía no mira la tasa.
 
-El plazo arranca en los días de hoy al vencimiento de la letra de referencia (la más corta que llega a 30 días de liquidación). Bajo 30 días el plazo fijo figura N/A. Una letra ya vencida no entra, tampoco si el respaldo de `config.js` todavía le deja un `dias` viejo.
+Como los plazos no coinciden, conviene la tasa más alta: TNA neta de la letra contra TNA del plazo fijo. Cada lado muestra su propio interés en pesos, sus días y su fecha de vencimiento. No se presenta una diferencia de pesos entre plazos distintos como si fuera una ganancia.
+
+La LECAP suelta sigue con sus modos por letra y por plazo. Las letras vencidas no entran. La TNA bruta es la de esa letra. La neta descuenta la comisión de Balanz, el IVA y los derechos BYMA. En la reunión se pueden pisar la TNA de Macro, la TNA bruta, la comisión, el IVA y los derechos. No se guardan.
 
 Fórmulas en `macro-vs-letra.js`. El lead manda `instrument: "macro_vs_letra"`.
 
@@ -93,11 +95,11 @@ ArgentinaDatos `/cauciones/ars` queda de respaldo: muchas veces responde `[]` (s
 
 ## LECAP en vivo
 
-`/api/rates` pide el precio a Data912 (`GET https://data912.com/live/arg_notes`, cache de unos 30 segundos, sin clave). Si una letra no viene ahí, usa BYMA (`POST .../free/lebacs`, liquidación 24 hs). Las dos se consultan desde la función: el browser no depende de CORS.
+`/api/rates` pide el precio a Data912 (`GET https://data912.com/live/arg_notes`, cache de unos 30 segundos, sin clave). El precio de cada letra es el último operado, en rueda y fuera de rueda. Si una letra no viene ahí, usa BYMA (`POST .../free/lebacs`, liquidación 24 hs) con el último trade. Ask, bid o el medio solo entran si no hay un último válido. Las dos se consultan desde la función: el browser no depende de CORS.
 
 El payoff no es 100. Cada letra capitaliza su TEM con base 30/360 (`100 * (1 + TEM) ^ (días / 30)`). El día 31 de emisión cuenta como 30; el 31 de vencimiento cuenta como 30 solo si la emisión ya quedó en 30. La TEM sale de la ficha BYMA. Si la ficha no trae el número, se usa la de licitación ya contrastada con el flujo publicado (S29E7 2,25% paga 111,68; S16F7 2,20% paga 105,67; S26F7 2,10% paga 108,37; S16A7 2,36% paga 109,86; S16L7 2,50% paga 120,44; S31G7 2,60% paga 124,49). Sin TEM conocida esa especie no entra.
 
-TNA = `(payoff / precio - 1) * 365 / días`. TEA y TIR (un solo pago) = `(payoff / precio) ^ (365 / días) - 1`. Los días de la TNA corren desde la liquidación 24 hs. Los días que usa el comparador corren de hoy al vencimiento. La letra de referencia de la tarjeta LECAP sigue siendo la más corta con al menos 30 días de liquidación. La comparación contra el plazo fijo elige otra si el plazo pedido calza mejor con otra especie. La curva vigente se muestra abajo. La barra dice la fuente y la hora. Si Data912 y BYMA fallan, queda el respaldo de `lecap-yields.js` / `config.js`, con fecha de vencimiento, y se descarta la que ya venció. El refresco sigue cada 30 minutos. Las tasas de cheques de septiembre no se modifican: se cargan a mano. El precio de las letras que usa el descuento sí sale de Data912, con el pago final contractual de cada LECAP y BONCAP.
+TNA = `(payoff / precio - 1) * 365 / días`. TEA y TIR (un solo pago) = `(payoff / precio) ^ (365 / días) - 1`. El payoff de esa cuenta es el valor técnico sin redondear; el flujo a 2 decimales queda para mostrarlo. Los días de la TNA corren desde la liquidación 24 hs. Los días que usa el comparador corren de hoy al vencimiento. La letra de referencia de la tarjeta LECAP sigue siendo la más corta con al menos 30 días de liquidación. La comparación contra el plazo fijo elige otra si el plazo pedido calza mejor con otra especie. La curva vigente se muestra abajo. La barra dice la fuente y la hora. Si Data912 y BYMA fallan, queda el respaldo de `lecap-yields.js` / `config.js`, con fecha de vencimiento, y se descarta la que ya venció. El refresco sigue cada 30 minutos. Las tasas de cheques de septiembre no se modifican: se cargan a mano. El precio de las letras que usa el descuento sí sale de Data912, con el pago final contractual de cada LECAP y BONCAP.
 
 ## Comisiones, impuesto al cheque y FCI
 
