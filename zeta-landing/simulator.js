@@ -940,7 +940,7 @@ function updateCaucionRateForDays(days) {
     const best = reinv.tramos.length === 1 ? 'un solo tramo' : (mejora ? 'conviene reinvertir' : 'conviene simple');
     const vsFci = fci && fci.tnaNeta != null
       ? (Math.max(reinv.tnaNeta, quote.tnaNeta) > fci.tnaNeta ? 'gana al FCI' : 'pierde con el FCI') : '';
-    label.textContent += ` · reinv. ${reinv.esquema}: ${formatLecapTna(reinv.tnaNeta)}% (TEA ${formatLecapTna(reinv.tea)}%) · ${best}${vsFci ? ' · ' + vsFci : ''}`;
+    label.textContent += ` · reinv. ${formatCaucionEsquema(reinv.esquema)}: ${formatLecapTna(reinv.tnaNeta)}% (TEA ${formatLecapTna(reinv.tea)}%) · ${best}${vsFci ? ' · ' + vsFci : ''}`;
     if (badge && mejora) badge.textContent = `${formatLecapTna(reinv.tnaNeta)}%`;
   }
   // Solo la caución toma la TNA del plazo. LECAP, FCI y plazo fijo conservan la suya.
@@ -1016,6 +1016,18 @@ function formatLecapTna(value) {
   const n = Number(value);
   if (!isFinite(n)) return '—';
   return n.toFixed(2);
+}
+
+function formatCaucionEsquema(esquema) {
+  const parts = String(esquema || '').split('+').filter(Boolean);
+  if (parts.length <= 6) return parts.join('+');
+  const groups = [];
+  parts.forEach((part) => {
+    const last = groups[groups.length - 1];
+    if (last && last.day === part) last.count += 1;
+    else groups.push({ day: part, count: 1 });
+  });
+  return groups.map((group) => (group.count > 1 ? `${group.count}×${group.day}` : group.day)).join(' + ');
 }
 
 function lecapSourceCaption(details) {

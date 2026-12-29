@@ -18,6 +18,7 @@ test('esquema de tramos', () => {
   assert.deepEqual(caucionTramos(10), [7, 3]);
   assert.deepEqual(caucionTramos(15), [7, 7, 1]);
   assert.deepEqual(caucionTramos(30), [7, 7, 7, 7, 2]);
+  assert.equal(caucionTramos(245).join('+').split('+').length, 35);
 });
 
 test('la reinversión capitaliza y cada tramo usa la TNA de su plazo', () => {
