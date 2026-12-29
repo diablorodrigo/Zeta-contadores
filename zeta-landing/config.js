@@ -207,9 +207,10 @@ const ZETA_CONFIG = {
   },
 
   // Plazo fijo Banco Macro vs letra corta. Las fórmulas están en macro-vs-letra.js.
-  // Los tramos son un ejemplo editable (ArgentinaDatos, BANCO MACRO, oct 2026,
-  // banda chica ~19,5% a 30 días hasta $5 M). Si /api/rates trae macroPlazoFijoBands,
-  // esas filas pisan estos presets hasta que el contador edite la TNA en la reunión.
+  // Respaldo: Banca Internet/App, vigencia 29/12/2026.
+  // https://www.macro.com.ar/tasas-plazo-fijo
+  // Si /api/rates trae macroPlazoFijoBands, esas filas pisan estos presets
+  // hasta que el contador edite la TNA en la reunión.
   // La TNA bruta de la letra sale de marketRates.lecapTNA (config o /api/rates).
   //
   // La comisión, el IVA y los derechos de la letra salen de brokerCosts.
@@ -217,29 +218,30 @@ const ZETA_CONFIG = {
   // La membresía mensual no se prorratea.
   macroVsLetra: {
     bankLabel: "Banco Macro",
-    // Tramos verificados en el PDF oficial de Macro (Banca Internet/App), "Fecha Vigencia: 28/10/2026":
-    // https://www.macro.com.ar/1517360615001/tasas_plazo_fijo.pdf  ·  30-35 días: 19,5% hasta $4.999.999,99; 20% desde $5 M.
-    verificadoAl: "2026-10-28",
+    // Tramos verificados en Macro Banca Internet/App, "Fecha Vigencia: 29/12/2026":
+    // https://www.macro.com.ar/tasas-plazo-fijo
+    // 30-59 días: 23% hasta $4.999.999,99; 23,5% desde $5 M.
+    verificadoAl: "2026-12-29",
     minDias: 30,
     // La letra calza si el vencimiento queda a lo sumo a estos días del plazo.
     maxGapDays: 15,
     bands: [
-      { montoMin: 1, montoMax: 4999999.99, plazoMin: 30, plazoMax: 35, tna: 19.5 },
-      { montoMin: 5000000, montoMax: null, plazoMin: 30, plazoMax: 35, tna: 20 },
-      { montoMin: 1, montoMax: 4999999.99, plazoMin: 36, plazoMax: 44, tna: 19.5 },
-      { montoMin: 5000000, montoMax: null, plazoMin: 36, plazoMax: 44, tna: 20 },
-      { montoMin: 1, montoMax: 4999999.99, plazoMin: 45, plazoMax: 59, tna: 19.5 },
-      { montoMin: 5000000, montoMax: null, plazoMin: 45, plazoMax: 59, tna: 20 },
-      { montoMin: 1, montoMax: 4999999.99, plazoMin: 60, plazoMax: 89, tna: 20 },
-      { montoMin: 5000000, montoMax: null, plazoMin: 60, plazoMax: 89, tna: 20.5 },
-      { montoMin: 1, montoMax: 4999999.99, plazoMin: 90, plazoMax: 119, tna: 20 },
-      { montoMin: 5000000, montoMax: null, plazoMin: 90, plazoMax: 119, tna: 20.5 },
-      { montoMin: 1, montoMax: 4999999.99, plazoMin: 120, plazoMax: 179, tna: 21 },
-      { montoMin: 5000000, montoMax: null, plazoMin: 120, plazoMax: 179, tna: 21.5 },
-      { montoMin: 1, montoMax: 4999999.99, plazoMin: 180, plazoMax: 270, tna: 21 },
-      { montoMin: 5000000, montoMax: null, plazoMin: 180, plazoMax: 270, tna: 21.5 },
-      { montoMin: 1, montoMax: 4999999.99, plazoMin: 271, plazoMax: 365, tna: 21.5 },
-      { montoMin: 5000000, montoMax: null, plazoMin: 271, plazoMax: 365, tna: 22 }
+      { montoMin: 1, montoMax: 4999999.99, plazoMin: 30, plazoMax: 35, tna: 23 },
+      { montoMin: 5000000, montoMax: null, plazoMin: 30, plazoMax: 35, tna: 23.5 },
+      { montoMin: 1, montoMax: 4999999.99, plazoMin: 36, plazoMax: 44, tna: 23 },
+      { montoMin: 5000000, montoMax: null, plazoMin: 36, plazoMax: 44, tna: 23.5 },
+      { montoMin: 1, montoMax: 4999999.99, plazoMin: 45, plazoMax: 59, tna: 23 },
+      { montoMin: 5000000, montoMax: null, plazoMin: 45, plazoMax: 59, tna: 23.5 },
+      { montoMin: 1, montoMax: 4999999.99, plazoMin: 60, plazoMax: 89, tna: 21.75 },
+      { montoMin: 5000000, montoMax: null, plazoMin: 60, plazoMax: 89, tna: 22.25 },
+      { montoMin: 1, montoMax: 4999999.99, plazoMin: 90, plazoMax: 119, tna: 21.75 },
+      { montoMin: 5000000, montoMax: null, plazoMin: 90, plazoMax: 119, tna: 22.25 },
+      { montoMin: 1, montoMax: 4999999.99, plazoMin: 120, plazoMax: 179, tna: 22.75 },
+      { montoMin: 5000000, montoMax: null, plazoMin: 120, plazoMax: 179, tna: 23.25 },
+      { montoMin: 1, montoMax: 4999999.99, plazoMin: 180, plazoMax: 270, tna: 22.75 },
+      { montoMin: 5000000, montoMax: null, plazoMin: 180, plazoMax: 270, tna: 23.25 },
+      { montoMin: 1, montoMax: 4999999.99, plazoMin: 271, plazoMax: 365, tna: 23.25 },
+      { montoMin: 5000000, montoMax: null, plazoMin: 271, plazoMax: 365, tna: 23.75 }
     ],
     letra: {
       brokerLabel: "Balanz",

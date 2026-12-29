@@ -11,11 +11,22 @@ const {
 } = require('./macro-vs-letra.js');
 const { LECAP_CONFIG_FALLBACK } = require('./lecap-yields.js');
 
-test('plazo fijo Macro a 30 días: 20% desde $5 M y 19,5% por debajo (PDF Macro 28/10/2026)', () => {
+test('plazo fijo Macro a 30 días: 23,5% desde $5 M y 23% por debajo (Banca Internet 29/12/2026)', () => {
   const bands = ZETA_CONFIG.macroVsLetra.bands;
-  assert.equal(pickMacroBand(bands, 5000000, 30).tna, 20);
-  assert.equal(pickMacroBand(bands, 4999999, 30).tna, 19.5);
-  assert.equal(ZETA_CONFIG.macroVsLetra.verificadoAl, '2026-10-28');
+  assert.equal(pickMacroBand(bands, 5000000, 30).tna, 23.5);
+  assert.equal(pickMacroBand(bands, 4999999, 30).tna, 23);
+  assert.equal(pickMacroBand(bands, 5000000, 60).tna, 22.25);
+  assert.equal(pickMacroBand(bands, 4999999, 60).tna, 21.75);
+  assert.equal(ZETA_CONFIG.macroVsLetra.verificadoAl, '2026-12-29');
+});
+
+test('las bandas vivas de Macro conservan los centésimos', () => {
+  const { macroBandsFromArgentinaDatos } = require('./macro-vs-letra.js');
+  const bands = macroBandsFromArgentinaDatos([{
+    entidad: 'BANCO MACRO',
+    tasas: [{ tna: 0.2175, plazoMinDias: 60, plazoMaxDias: 89, montoMinimo: 1, montoMaximo: 4999999.99 }]
+  }]);
+  assert.equal(bands[0].tna, 21.75);
 });
 
 const HOY = '2026-12-29';

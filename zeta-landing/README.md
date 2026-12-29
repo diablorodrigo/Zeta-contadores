@@ -74,7 +74,7 @@ Instrumento **Plazo fijo Macro vs letra corta**. Misma idea que el descuento de 
 En `config.js`, bloque `macroVsLetra`:
 
 - `bankLabel`: "Banco Macro". Se puede cambiar solo para la reunión.
-- `bands`: tramos de ejemplo (monto × días → TNA). El de 30 días hasta $5 M está en 19,5%. Si `/api/rates` trae `macroPlazoFijoBands` desde ArgentinaDatos, pisan estos presets hasta que el contador edite la TNA.
+- `bands`: respaldo de Banca Internet/App al 29/12/2026. El de 30 días hasta $5 M está en 23%. Si `/api/rates` trae `macroPlazoFijoBands` desde ArgentinaDatos, pisan estos presets hasta que el contador edite la TNA.
 - La comisión, el IVA y los derechos salen de `brokerCosts` (Balanz, editable). La letra descuenta una sola compra, con IVA, y el derecho BYMA de letras. La membresía mensual no entra.
 
 El plazo fijo de este comparador ofrece solo 30 y 60 días. Su tasa, su interés y su vencimiento salen de ese plazo, no de la letra. La letra se elige de la lista y usa su vencimiento, sus días y su TNA reales: no se la estira para igualar al plazo fijo. Al abrir, el fijo está en 30 días y se preselecciona la letra cuyo vencimiento queda más cerca de ese plazo. Al pasar a 60, se vuelve a elegir la más cercana, salvo que el usuario haya elegido una letra a mano. La cercanía no mira la tasa.

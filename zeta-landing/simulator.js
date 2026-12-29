@@ -2627,7 +2627,7 @@ function getMacroLetraScenario() {
     plazo: macroLetraPlazoDays,
     manual: macroLetraManual && !!chosen,
     fit: true,
-    criterion: 'El plazo fijo usa 30 o 60 días. La letra usa su vencimiento real. Se preselecciona la letra más cercana a ese plazo, sin mirar la tasa.'
+    criterion: 'El plazo fijo usa 30 o 60 días. La letra usa su vencimiento real. Se preselecciona la letra más cercana a ese plazo.'
   };
   const comparable = !!chosen;
   const letraDays = chosen ? Number(chosen.diasHoy) : 0;
@@ -2719,9 +2719,12 @@ function renderMacroLetraExperience() {
 
   const note = document.getElementById('macro-comparison-note');
   if (note) {
-    note.textContent = scenario.pick.letter
-      ? 'Los plazos son distintos: se compara la tasa, no la plata al vencimiento.'
-      : 'Sin letra vigente para comparar.';
+    const sameTerm = scenario.pick.letter && Number(scenario.letraDiasCuenta) === Number(scenario.bankDays);
+    note.textContent = !scenario.pick.letter
+      ? 'Sin letra vigente para comparar.'
+      : (sameTerm
+        ? 'Se compara la tasa.'
+        : 'Los plazos son distintos: se compara la tasa, no la plata al vencimiento.');
   }
 
   const bandHint = document.getElementById('macro-band-hint');
@@ -2756,7 +2759,12 @@ function renderMacroLetraExperience() {
     macroBadge.textContent = `${formatLecapTna(scenario.letra.tnaNeta)}%`;
   }
   const rateGap = scenario.rateDiffPp == null ? null : Math.abs(scenario.rateDiffPp);
-  const rateGapText = rateGap == null ? '—' : formatPercentPoints(rateGap);
+  const pointsText = rateGap == null ? '' : formatPercentPoints(rateGap).replace('%', '');
+  const termsDiffer = Number(scenario.letraDiasCuenta) !== Number(scenario.bankDays);
+  const termsNote = termsDiffer ? ' Los plazos son distintos: se compara la tasa, no la plata al vencimiento.' : '';
+  const winningRate = scenario.winner === 'banco'
+    ? (scenario.bank && scenario.bank.tna)
+    : scenario.letra.tnaNeta;
   if (!scenario.pick.letter) {
     setText('macro-hero-kicker', 'Sin letra');
     setText('macro-hero-delta', '—');
@@ -2769,18 +2777,18 @@ function renderMacroLetraExperience() {
     setText('macro-winner-badge', 'Falta TNA Macro');
   } else if (scenario.winner === 'empate') {
     setText('macro-hero-kicker', 'Misma tasa');
-    setText('macro-hero-delta', formatPercentPoints(0));
-    setText('macro-hero-subtitle', 'Los plazos son distintos: se compara la tasa, no la plata al vencimiento.');
+    setText('macro-hero-delta', formatPercentPoints(winningRate));
+    setText('macro-hero-subtitle', 'Las dos tasas quedan iguales.' + termsNote);
     setText('macro-winner-badge', 'Empate');
   } else if (scenario.winner === 'letra') {
     setText('macro-hero-kicker', 'Tasa más alta');
-    setText('macro-hero-delta', rateGapText);
-    setText('macro-hero-subtitle', `${scenario.ticker} rinde más que ${scenario.bankLabel}. Los plazos son distintos: se compara la tasa, no la plata al vencimiento.`);
+    setText('macro-hero-delta', formatPercentPoints(scenario.letra.tnaNeta));
+    setText('macro-hero-subtitle', `${pointsText} puntos más que ${scenario.bankLabel}.` + termsNote);
     setText('macro-winner-badge', `Conviene ${scenario.ticker}`);
   } else if (scenario.winner === 'banco') {
     setText('macro-hero-kicker', 'Tasa más alta');
-    setText('macro-hero-delta', rateGapText);
-    setText('macro-hero-subtitle', `${scenario.bankLabel} rinde más. Los plazos son distintos: se compara la tasa, no la plata al vencimiento.`);
+    setText('macro-hero-delta', formatPercentPoints(scenario.bank.tna));
+    setText('macro-hero-subtitle', `${pointsText} puntos más que ${scenario.ticker}.` + termsNote);
     setText('macro-winner-badge', `Conviene ${scenario.bankLabel}`);
   } else {
     setText('macro-hero-delta', '—');
@@ -2796,6 +2804,9 @@ function renderMacroLetraExperience() {
   setText('macro-hero-tna-neta', scenario.letra.tnaNeta == null
     ? '—'
     : formatPercentPoints(scenario.letra.tnaNeta) + ' neta · ' + formatPercentPoints(scenario.letra.tnaBruta) + ' bruta');
+  setText('macro-hero-tna-bank', scenario.bank && scenario.bank.tna != null
+    ? formatPercentPoints(scenario.bank.tna)
+    : '—');
 
   setText('modal-instrumento', `Macro vs ${scenario.ticker}`);
   setText('modal-capital-plazo', `${formatMoneyARS(scenario.monto)} • fijo ${scenario.bankDays}d`);

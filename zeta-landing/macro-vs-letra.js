@@ -167,7 +167,7 @@ function macroBandsFromArgentinaDatos(entities) {
       montoMax: tasa.montoMaximo == null ? null : Number(tasa.montoMaximo),
       plazoMin: plazoMin,
       plazoMax: tasa.plazoMaxDias == null ? null : Number(tasa.plazoMaxDias),
-      tna: Math.round(points * 10) / 10
+      tna: Math.round(points * 100) / 100
     });
   });
   return bands.length ? bands : null;
