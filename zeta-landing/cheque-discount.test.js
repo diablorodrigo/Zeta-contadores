@@ -10,8 +10,11 @@ const {
   CHEQUE_LECAP_FLOWS,
   pickClosestByDays,
   sameTermPlacement,
-  waitVerdict
+  waitVerdict,
+  chequeMavPromedioPonderado
 } = require('./cheque-market.js');
+const fs = require('node:fs');
+const path = require('node:path');
 
 test('el ejemplo del 28/10/2026 cierra a 60 y a 90 días', () => {
   const params = chequeCostoEjemplo();
@@ -96,6 +99,10 @@ test('el BCRA que no responde deja la foto cargada y lo marca', () => {
   assert.equal(pf.id, 1207);
   assert.equal(pf.valor, 20.92);
   assert.equal(pf.fecha, '2026-10-26');
+  const docs = bcraSeriesByKey(panel, 'documentosDescontados');
+  assert.equal(docs.id, 1729);
+  assert.equal(docs.valor, 28.93);
+  assert.equal(docs.fecha, '2026-11-30');
 });
 
 test('una serie viva del BCRA pisa solo esa serie', () => {
@@ -110,6 +117,72 @@ test('una serie viva del BCRA pisa solo esa serie', () => {
   assert.equal(bcraSeriesByKey(panel, 'pf30').valor, 21.1);
   assert.equal(bcraSeriesByKey(panel, 'solaFirma').fuente, 'cargado');
   assert.equal(bcraSeriesByKey(panel, 'solaFirma').stale, true);
+  assert.equal(bcraSeriesByKey(panel, 'documentosDescontados').fuente, 'cargado');
+  assert.equal(bcraSeriesByKey(panel, 'documentosDescontados').valor, 28.93);
+});
+
+test('la serie viva 1729 pisa el promedio bancario de documentos descontados', () => {
+  const live = parseBcraMonetarias({
+    results: [
+      { idVariable: 1729, ultFechaInformada: '2026-12-31', ultValorInformado: 29.4, descripcion: 'Documentos descontados' }
+    ]
+  });
+  const panel = bcraPanelFromSources(live);
+  const docs = bcraSeriesByKey(panel, 'documentosDescontados');
+  assert.equal(docs.fuente, 'bcra');
+  assert.equal(docs.valor, 29.4);
+  assert.equal(docs.fecha, '2026-12-31');
+  assert.equal(docs.stale, false);
+});
+
+test('noviembre 2026 deja las tres TNA MAV y un promedio ponderado por volumen', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'config.js'), 'utf8');
+  const config = new Function(`${src}\nreturn ZETA_CONFIG;`)();
+  const refs = config.chequeDiscount.referenciasCheques;
+  assert.equal(refs.periodo, 'noviembre 2026');
+  assert.equal(refs.fuente, 'MAV, noviembre 2026');
+  assert.equal(refs.avalado, 25.90);
+  assert.equal(refs.garantiaMav, 25.27);
+  assert.equal(refs.noGarantizado, 31.24);
+  assert.equal(refs.volumenNoGarantizado, 1081366);
+  assert.equal(refs.volumenAvalado, 278341);
+  assert.equal(refs.volumenGarantiaMav, 25343);
+  assert.equal(config.chequeDiscount.tipoDefault, 'noGarantizado');
+  assert.equal(config.chequeDiscount.zeta.tnaDesc, 31.24);
+  assert.equal(config.chequeDiscount.bank.tnaDesc, 28.93);
+  assert.equal(config.chequeDiscount.bankLabel, 'Promedio bancario (BCRA)');
+  assert.equal(config.chequeDiscount.costos.avalSgrPct, 0);
+  const ponderado = chequeMavPromedioPonderado({
+    noGarantizado: refs.noGarantizado,
+    avalado: refs.avalado,
+    garantiaMav: refs.garantiaMav
+  }, {
+    noGarantizado: refs.volumenNoGarantizado,
+    avalado: refs.volumenAvalado,
+    garantiaMav: refs.volumenGarantiaMav
+  });
+  assert.equal(ponderado, 30.06);
+  assert.equal(refs.promedio, 30.06);
+  const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+  assert.match(html, /MAV · noviembre 2026/);
+  assert.match(html, /id="cheque-tipo"/);
+  assert.match(html, /Avalado \(SGR\)/);
+  assert.match(html, /Garantizado MAV/);
+  assert.match(html, /No garantizado/);
+  assert.doesNotMatch(html, /septiembre 2026/);
+  assert.doesNotMatch(html, /Banco Macro/);
+});
+
+test('a 60 días el no garantizado puede quedar más caro que el promedio bancario', () => {
+  const costos = chequeCostoEjemplo();
+  const banco = calcChequeCosto(1000000, 60, Object.assign({}, costos, { tna: 28.93 }));
+  const noGarantizado = calcChequeCosto(1000000, 60, Object.assign({}, costos, { tna: 31.24 }));
+  const avalado = calcChequeCosto(1000000, 60, Object.assign({}, costos, { tna: 25.90 }));
+  const garantizado = calcChequeCosto(1000000, 60, Object.assign({}, costos, { tna: 25.27 }));
+  assert.ok(noGarantizado.liquido < banco.liquido);
+  assert.ok(avalado.liquido > banco.liquido);
+  assert.ok(garantizado.liquido > banco.liquido);
+  assert.equal(avalado.avalSgr, 0);
 });
 
 test('la TNA de la foto de letras reproduce lecap_tir y sin precio queda fechada', () => {

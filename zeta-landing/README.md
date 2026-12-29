@@ -30,21 +30,21 @@ Plataforma corporativa de colocación de liquidez transitoria con control de acc
 - **LECAP Corta:** La más corta que llega a 30 días, para poder compararla con un plazo fijo. El respaldo escrito es **S29E7 al 25,63% TNA** (cierre 29/12/2026, último operado 109,381; TIR 28,87%; paga 111,68 cada 100 nominales). En vivo la pisa `/api/rates`.
 - **Plazo Fijo Tradicional:** **~19.5% TNA** (promedio grandes bancos BNA / Galicia / Santander, inmovilizado a 30 días).
 - **Dólares (USD):** Toggle de moneda en el encabezado con colocación fija al 5.0% anual.
-- **Descuento de cheques:** compara un banco contra la propuesta Zeta, con el costo efectivo (TNA y TEA) y el líquido. Al lado de la tasa pactada están las referencias de cheques de septiembre 2026 (cargadas a mano) y las series del BCRA. Abajo se compara, al plazo del cheque, contra caución, plazo fijo y LECAP/Boncap.
+- **Descuento de cheques:** compara el promedio bancario (BCRA) contra la propuesta Zeta, con el costo efectivo (TNA y TEA) y el líquido. Se elige el tipo de cheque (no garantizado, avalado SGR o garantizado MAV). Al lado de la tasa pactada están las referencias de cheques de noviembre 2026 (cargadas a mano) y las series del BCRA. Abajo se compara, al plazo del cheque, contra caución, plazo fijo y LECAP/Boncap.
 
 ---
 
 ## Descuento de cheques
 
-En `config.js`, bloque `ZETA_CONFIG.chequeDiscount`. La TNA pactada arranca en 27,5% para el banco y 25,73% para Zeta (avalado MAV de septiembre 2026). En la pantalla se puede pisar.
+En `config.js`, bloque `ZETA_CONFIG.chequeDiscount`. El tipo arranca en no garantizado (31,24% TNA, cerca del 78% del volumen de noviembre). Avalado queda en 25,90% y garantizado MAV en 25,27%. La TNA de Zeta se carga con el tipo elegido y se puede pisar. El lado banco arranca en el promedio BCRA de documentos descontados (serie 1729, 28,93% al 30/11/2026) y también se puede pisar. En avalado, el costo de la SGR no entra salvo que se cargue en el campo de aval (default 0).
 
-`referenciasCheques` son valores de septiembre 2026 (VetaCap vía Infobae, 21/10/2026): promedio 26,84%, avalado 25,73%, no garantizado 29,23%, garantía MAV 24,92%. MAV Data no tiene una API pública verificada, así que no los pisa el refresco. Quedan editables, con la fecha y la fuente a la vista.
+`referenciasCheques` son valores de noviembre 2026 (MAV, noviembre 2026): avalado 25,90%, garantizado MAV 25,27%, no garantizado 31,24%. Volúmenes: no garantizado $1.081.366 M, avalado $278.341 M, garantizado $25.343 M. MAV no publica un promedio general: la pantalla muestra 30,06%, ponderado por esos volúmenes. MAV Data no tiene una API pública verificada, así que no los pisa el refresco. Quedan editables, con la fecha y la fuente a la vista.
 
 `/api/rates` suma, para esta pantalla:
 
-- BCRA Estadísticas v4.0, sin clave (`/monetarias?limit=3000`): documentos a sola firma 1216 (techo de referencia), adelantos 13, TAMAR 44, BADLAR 7, plazo fijo 1189 / 1192 / 1207 y el stock de descuento 1346. Si no responde, queda la foto del 28/10/2026 con la fecha de cada serie y un aviso.
+- BCRA Estadísticas v4.0, sin clave (`/monetarias?limit=3000`): documentos a sola firma 1216 (techo de referencia), documentos descontados 1729 (promedio bancario), adelantos 13, TAMAR 44, BADLAR 7, plazo fijo 1189 / 1192 / 1207 y el stock de descuento 1346. Si no responde, queda la última foto fechada de cada serie y un aviso. El 1729 de respaldo es 28,93% al 30/11/2026.
 - Caución BYMA ya integrada: para el plazo del cheque se toma la fila viva más cercana. Si BYMA no trae filas, se usan los baldes de `config.js`.
-- LECAP/Boncap: precio de Data912 `GET /live/arg_notes` y, si esa especie no está en letras, `GET /live/arg_bonds`. El pago final es el contractual (TEM de licitación, 30/360). Sin precio, se muestra la foto del 29/12/2026.
+- LECAP/Boncap: precio de Data912 `GET /live/arg_notes` (último operado) y, si esa especie no está en letras, `GET /live/arg_bonds`. El pago final es el contractual (TEM de licitación, 30/360); la TNA y la TEA usan el payoff sin redondear. Sin precio, se muestra la foto del 29/12/2026.
 
 Los costos compartidos están en `costos`. Puntos, salvo `iva` e `icdbAlicuota` (decimal). La fórmula está en `cheque-discount.js`.
 
@@ -99,7 +99,7 @@ ArgentinaDatos `/cauciones/ars` queda de respaldo: muchas veces responde `[]` (s
 
 El payoff no es 100. Cada letra capitaliza su TEM con base 30/360 (`100 * (1 + TEM) ^ (días / 30)`). El día 31 de emisión cuenta como 30; el 31 de vencimiento cuenta como 30 solo si la emisión ya quedó en 30. La TEM sale de la ficha BYMA. Si la ficha no trae el número, se usa la de licitación ya contrastada con el flujo publicado (S29E7 2,25% paga 111,68; S16F7 2,20% paga 105,67; S26F7 2,10% paga 108,37; S16A7 2,36% paga 109,86; S16L7 2,50% paga 120,44; S31G7 2,60% paga 124,49). Sin TEM conocida esa especie no entra.
 
-TNA = `(payoff / precio - 1) * 365 / días`. TEA y TIR (un solo pago) = `(payoff / precio) ^ (365 / días) - 1`. El payoff de esa cuenta es el valor técnico sin redondear; el flujo a 2 decimales queda para mostrarlo. Los días de la TNA corren desde la liquidación 24 hs. Los días que usa el comparador corren de hoy al vencimiento. La letra de referencia de la tarjeta LECAP sigue siendo la más corta con al menos 30 días de liquidación. La comparación contra el plazo fijo elige otra si el plazo pedido calza mejor con otra especie. La curva vigente se muestra abajo. La barra dice la fuente y la hora. Si Data912 y BYMA fallan, queda el respaldo de `lecap-yields.js` / `config.js`, con fecha de vencimiento, y se descarta la que ya venció. El refresco sigue cada 30 minutos. Las tasas de cheques de septiembre no se modifican: se cargan a mano. El precio de las letras que usa el descuento sí sale de Data912, con el pago final contractual de cada LECAP y BONCAP.
+TNA = `(payoff / precio - 1) * 365 / días`. TEA y TIR (un solo pago) = `(payoff / precio) ^ (365 / días) - 1`. El payoff de esa cuenta es el valor técnico sin redondear; el flujo a 2 decimales queda para mostrarlo. Los días de la TNA corren desde la liquidación 24 hs. Los días que usa el comparador corren de hoy al vencimiento. La letra de referencia de la tarjeta LECAP sigue siendo la más corta con al menos 30 días de liquidación. La comparación contra el plazo fijo elige otra si el plazo pedido calza mejor con otra especie. La curva vigente se muestra abajo. La barra dice la fuente y la hora. Si Data912 y BYMA fallan, queda el respaldo de `lecap-yields.js` / `config.js`, con fecha de vencimiento, y se descarta la que ya venció. El refresco sigue cada 30 minutos. Las tasas MAV de cheques no se modifican: se cargan a mano. El promedio bancario de descuento sí sale de la serie BCRA 1729. El precio de las letras que usa el descuento sí sale de Data912, con el pago final contractual de cada LECAP y BONCAP.
 
 ## Comisiones, impuesto al cheque y FCI
 

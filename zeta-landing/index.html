@@ -574,21 +574,36 @@
             <!-- Tasas de cheques: campos principales visibles + referencias y costos en acordeones limpios -->
             <div id="cheque-rate-overrides" class="hidden mt-5 pt-5 border-t border-slate-800 space-y-4">
               <p class="text-xs text-slate-400 leading-relaxed">
-                Editá la tasa pactada del banco y de Zeta para esta reunión. Debajo podés desplegar las referencias MAV/BCRA y los costos del descuento.
+                Elegí el tipo de cheque y, si hace falta, editá la tasa pactada de Zeta y el promedio bancario (BCRA) para esta reunión. Debajo podés desplegar las referencias MAV/BCRA y los costos del descuento.
               </p>
               <div>
-                <label for="cheque-bank-label" class="block text-xs font-semibold text-slate-300 mb-1.5">Nombre del banco</label>
+                <label for="cheque-tipo" class="block text-xs font-semibold text-slate-300 mb-1.5">Tipo de cheque</label>
+                <select
+                  id="cheque-tipo"
+                  class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm outline-none focus:border-fuchsia-500 focus:ring-2 focus:ring-fuchsia-500/20 transition"
+                >
+                  <option value="noGarantizado" selected>No garantizado</option>
+                  <option value="avalado">Avalado (SGR)</option>
+                  <option value="garantizado">Garantizado MAV</option>
+                </select>
+                <p id="cheque-tipo-note" class="hidden text-[11px] leading-relaxed text-amber-200 bg-amber-500/10 border border-amber-500/25 rounded-xl px-3 py-2 mt-2">
+                  El costo de la garantía SGR no está incluido, salvo que lo cargues en Aval SGR. Ese campo arranca en 0.
+                </p>
+              </div>
+              <div>
+                <label for="cheque-bank-label" class="block text-xs font-semibold text-slate-300 mb-1.5">Referencia bancaria</label>
                 <input
                   id="cheque-bank-label"
                   type="text"
                   maxlength="40"
                   autocomplete="off"
+                  value="Promedio bancario (BCRA)"
                   class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm outline-none focus:border-fuchsia-500 focus:ring-2 focus:ring-fuchsia-500/20 transition"
                 >
               </div>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label for="cheque-tna-bank" class="block text-xs font-semibold text-slate-300 mb-1.5">TNA descuento banco</label>
+                  <label for="cheque-tna-bank" class="block text-xs font-semibold text-slate-300 mb-1.5">TNA promedio bancario (BCRA)</label>
                   <div class="flex items-center gap-1.5">
                     <input
                       id="cheque-tna-bank"
@@ -596,10 +611,12 @@
                       min="0"
                       step="0.01"
                       inputmode="decimal"
+                      value="28.93"
                       class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono text-sm outline-none focus:border-fuchsia-500 focus:ring-2 focus:ring-fuchsia-500/20 transition"
                     >
                     <span class="text-xs font-mono font-bold text-slate-400">%</span>
                   </div>
+                  <p id="cheque-bank-rate-hint" class="text-[10px] text-slate-500 mt-1.5">Promedio bancario (BCRA) · noviembre 2026. Editable.</p>
                 </div>
                 <div>
                   <label for="cheque-tna-zeta" class="block text-xs font-semibold text-slate-300 mb-1.5">TNA descuento Zeta</label>
@@ -610,6 +627,7 @@
                       min="0"
                       step="0.01"
                       inputmode="decimal"
+                      value="31.24"
                       class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono text-sm outline-none focus:border-fuchsia-500 focus:ring-2 focus:ring-fuchsia-500/20 transition"
                     >
                     <span class="text-xs font-mono font-bold text-slate-400">%</span>
@@ -622,42 +640,42 @@
                 <summary>
                   <span class="flex items-center gap-2">
                     <i data-lucide="landmark" class="w-3.5 h-3.5 text-fuchsia-400 shrink-0"></i>
-                    <span>Referencias MAV (sept. 2026) y series BCRA</span>
+                    <span>Referencias MAV (nov. 2026) y series BCRA</span>
                   </span>
                 </summary>
                 <div id="cheque-market-refs" class="zc-disclosure-body space-y-3">
                   <div>
-                    <p class="text-[11px] font-semibold text-slate-200">Tasas de cheques MAV · septiembre 2026</p>
-                    <p id="cheque-ref-note" class="text-[10px] leading-relaxed text-slate-500 mt-1"></p>
+                    <p class="text-[11px] font-semibold text-slate-200">Tasas de cheques MAV · noviembre 2026</p>
+                    <p id="cheque-ref-note" class="text-[10px] leading-relaxed text-slate-500 mt-1">MAV, noviembre 2026. TNA promedio ponderado por segmento. MAV Data no tiene API pública verificada: estos valores se cargan a mano. El promedio general no viene publicado: el que se muestra es el ponderado por el volumen de los tres segmentos. Volumen: no garantizado $1.081.366 M, avalado $278.341 M, garantizado $25.343 M.</p>
                   </div>
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <div>
-                      <label for="cheque-ref-promedio" class="block text-[10px] font-semibold text-slate-400 mb-1">Promedio</label>
-                      <input id="cheque-ref-promedio" type="number" min="0" step="0.01" inputmode="decimal" class="w-full px-2.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono text-xs outline-none focus:border-fuchsia-500">
+                      <label for="cheque-ref-promedio" class="block text-[10px] font-semibold text-slate-400 mb-1">Promedio ponderado por volumen</label>
+                      <input id="cheque-ref-promedio" type="number" min="0" step="0.01" inputmode="decimal" value="30.06" class="w-full px-2.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono text-xs outline-none focus:border-fuchsia-500">
                     </div>
                     <div>
-                      <label for="cheque-ref-avalado" class="block text-[10px] font-semibold text-slate-400 mb-1">Avalado</label>
+                      <label for="cheque-ref-avalado" class="block text-[10px] font-semibold text-slate-400 mb-1">Avalado (SGR)</label>
                       <div class="flex gap-1.5">
-                        <input id="cheque-ref-avalado" type="number" min="0" step="0.01" inputmode="decimal" class="w-full px-2.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono text-xs outline-none focus:border-fuchsia-500">
+                        <input id="cheque-ref-avalado" type="number" min="0" step="0.01" inputmode="decimal" value="25.90" class="w-full px-2.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono text-xs outline-none focus:border-fuchsia-500">
                         <button type="button" data-use-input="cheque-ref-avalado" class="shrink-0 px-2.5 rounded-lg border border-fuchsia-500/40 bg-fuchsia-500/10 hover:bg-fuchsia-500/20 text-[10px] font-semibold text-fuchsia-200 cursor-pointer transition">Usar</button>
                       </div>
                     </div>
                     <div>
                       <label for="cheque-ref-no-garantizado" class="block text-[10px] font-semibold text-slate-400 mb-1">No garantizado</label>
                       <div class="flex gap-1.5">
-                        <input id="cheque-ref-no-garantizado" type="number" min="0" step="0.01" inputmode="decimal" class="w-full px-2.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono text-xs outline-none focus:border-fuchsia-500">
+                        <input id="cheque-ref-no-garantizado" type="number" min="0" step="0.01" inputmode="decimal" value="31.24" class="w-full px-2.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono text-xs outline-none focus:border-fuchsia-500">
                         <button type="button" data-use-input="cheque-ref-no-garantizado" class="shrink-0 px-2.5 rounded-lg border border-fuchsia-500/40 bg-fuchsia-500/10 hover:bg-fuchsia-500/20 text-[10px] font-semibold text-fuchsia-200 cursor-pointer transition">Usar</button>
                       </div>
                     </div>
                     <div>
-                      <label for="cheque-ref-garantia" class="block text-[10px] font-semibold text-slate-400 mb-1">Con garantía MAV</label>
+                      <label for="cheque-ref-garantia" class="block text-[10px] font-semibold text-slate-400 mb-1">Garantizado MAV</label>
                       <div class="flex gap-1.5">
-                        <input id="cheque-ref-garantia" type="number" min="0" step="0.01" inputmode="decimal" class="w-full px-2.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono text-xs outline-none focus:border-fuchsia-500">
+                        <input id="cheque-ref-garantia" type="number" min="0" step="0.01" inputmode="decimal" value="25.27" class="w-full px-2.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono text-xs outline-none focus:border-fuchsia-500">
                         <button type="button" data-use-input="cheque-ref-garantia" class="shrink-0 px-2.5 rounded-lg border border-fuchsia-500/40 bg-fuchsia-500/10 hover:bg-fuchsia-500/20 text-[10px] font-semibold text-fuchsia-200 cursor-pointer transition">Usar</button>
                       </div>
                     </div>
                   </div>
-                  <button type="button" data-use-input="cheque-ref-promedio" class="text-[11px] font-semibold text-fuchsia-300 hover:underline cursor-pointer">Usar el promedio en la TNA de Zeta</button>
+                  <button type="button" data-use-input="cheque-ref-promedio" class="text-[11px] font-semibold text-fuchsia-300 hover:underline cursor-pointer">Usar el promedio ponderado en la TNA de Zeta</button>
 
                   <div class="pt-3 border-t border-slate-800 space-y-2">
                     <div class="flex items-center justify-between gap-2">
@@ -884,7 +902,7 @@
           <div id="cheque-comparison-card" class="hidden zc-surface-card rounded-3xl p-5 sm:p-6">
             <h4 class="text-xs font-bold text-slate-300 uppercase tracking-wider mb-1 flex items-center gap-2">
               <i data-lucide="scale" class="w-4 h-4 text-fuchsia-400"></i>
-              <span>Banco vs Propuesta Zeta</span>
+              <span>Promedio bancario vs Propuesta Zeta</span>
             </h4>
             <p class="text-xs text-slate-400 mb-4">Misma plata y mismos días. El costo efectivo incluye la tasa pactada y los gastos cargados.</p>
             <div id="cheque-comparison-grid" class="grid grid-cols-1 md:grid-cols-2 gap-3.5"></div>
@@ -927,7 +945,7 @@
           <div id="cheque-result-stack" class="hidden">
             <div class="zc-hero-card bg-gradient-to-br from-fuchsia-950/80 via-slate-900 to-slate-900 border border-fuchsia-500/35 rounded-3xl p-6 sm:p-7">
               <div class="flex items-center justify-between gap-2 mb-3">
-                <span class="text-[11px] font-bold tracking-wider uppercase text-fuchsia-300">Líquido a cobrar con Zeta</span>
+                <span id="cheque-hero-kicker" class="text-[11px] font-bold tracking-wider uppercase text-fuchsia-300">Líquido a cobrar con Zeta</span>
                 <span id="cheque-winner-badge" class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Conviene</span>
               </div>
               <div id="cheque-hero-cft" class="zc-hero-figure text-4xl sm:text-[2.75rem] font-extrabold text-emerald-400">—</div>

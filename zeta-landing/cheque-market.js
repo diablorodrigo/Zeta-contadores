@@ -3,7 +3,7 @@
  *
  * BCRA Estadísticas v4.0, sin clave:
  *   GET https://api.bcra.gob.ar/estadisticas/v4.0/monetarias?limit=3000
- * Si no responde, queda la foto del 28/10/2026 (fechas de cada serie).
+ * Si no responde, queda la última foto fechada de cada serie.
  *
  * Letras: el precio sale de Data912 GET /live/arg_notes, último operado.
  * El pago final es el de la TEM de licitación de la Secretaría de Finanzas,
@@ -16,6 +16,7 @@
 
 var BCRA_SERIES = [
   { id: 1216, key: 'solaFirma', label: 'Documentos a sola firma', hint: 'Techo de referencia', unit: 'tna' },
+  { id: 1729, key: 'documentosDescontados', label: 'Documentos descontados, sector privado', hint: 'Promedio bancario a tasa fija', unit: 'tna' },
   { id: 13, key: 'adelantos', label: 'Adelantos en cuenta corriente', hint: '1 a 7 días, desde $10 M', unit: 'tna' },
   { id: 44, key: 'tamar', label: 'TAMAR bancos privados', unit: 'tna' },
   { id: 7, key: 'badlar', label: 'BADLAR bancos privados', unit: 'tna' },
@@ -29,6 +30,7 @@ var BCRA_FALLBACK = {
   consultado: '2026-10-28',
   series: {
     1216: { fecha: '2026-09-30', valor: 31.35 },
+    1729: { fecha: '2026-11-30', valor: 28.93 },
     13: { fecha: '2026-10-26', valor: 25.05 },
     44: { fecha: '2026-10-26', valor: 24.125 },
     7: { fecha: '2026-10-26', valor: 22.1875 },
@@ -332,6 +334,30 @@ function sameTermPlacement(liquido, nominal, dias, tnaAlt) {
   };
 }
 
+var CHEQUE_MAV_VOLUMENES = {
+  noGarantizado: 1081366,
+  avalado: 278341,
+  garantiaMav: 25343
+};
+
+function chequeMavPromedioPonderado(tasas, volumenes) {
+  var rates = tasas || {};
+  var vols = volumenes || CHEQUE_MAV_VOLUMENES;
+  var keys = ['noGarantizado', 'avalado', 'garantiaMav'];
+  var sumVol = 0;
+  var sum = 0;
+  for (var i = 0; i < keys.length; i++) {
+    var key = keys[i];
+    var tna = chequeMarketFinite(rates[key]);
+    var vol = chequeMarketFinite(vols[key]);
+    if (tna == null || !(vol > 0)) return null;
+    sumVol += vol;
+    sum += tna * vol;
+  }
+  if (!(sumVol > 0)) return null;
+  return Math.round((sum / sumVol) * 100) / 100;
+}
+
 function waitVerdict(costTna, altTna, altLabel) {
   var cost = chequeMarketFinite(costTna);
   var alt = chequeMarketFinite(altTna);
@@ -382,6 +408,8 @@ if (typeof module !== 'undefined' && module.exports) {
     pickClosestByDays: pickClosestByDays,
     caucionQuotesFromBuckets: caucionQuotesFromBuckets,
     sameTermPlacement: sameTermPlacement,
-    waitVerdict: waitVerdict
+    waitVerdict: waitVerdict,
+    CHEQUE_MAV_VOLUMENES: CHEQUE_MAV_VOLUMENES,
+    chequeMavPromedioPonderado: chequeMavPromedioPonderado
   };
 }

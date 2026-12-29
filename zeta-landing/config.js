@@ -163,20 +163,22 @@ const ZETA_CONFIG = {
   // La fórmula está en cheque-discount.js. No se suma la comisión de letras,
   // la de caución ni la del FCI.
   //
-  // referenciasCheques es septiembre 2026 (VetaCap / Infobae). MAV Data no
+  // referenciasCheques es noviembre 2026 (MAV, noviembre 2026). MAV Data no
   // tiene API pública verificada: no las pisa el refresco.
-  // BCRA, caución y letras sí se refrescan. Si una fuente falla, queda la
+  // El banco usa el promedio BCRA de documentos descontados (serie 1729),
+  // que sí se refresca. Si esa serie falla, queda 28,93% al 30/11/2026.
+  // Caución y letras también se refrescan. Si una fuente falla, queda la
   // última foto fechada (cheque-market.js).
   chequeDiscount: {
-    bankLabel: "Banco Macro",
-    // Tramos verificados en el PDF oficial de Macro (Banca Internet/App), "Fecha Vigencia: 28/10/2026":
-    // https://www.macro.com.ar/1517360615001/tasas_plazo_fijo.pdf  ·  30-35 días: 19,5% hasta $4.999.999,99; 20% desde $5 M.
-    verificadoAl: "2026-10-28",
+    bankLabel: "Promedio bancario (BCRA)",
     bank: {
-      tnaDesc: 27.5
+      tnaDesc: 28.93,
+      serieBcra: 1729,
+      fecha: "2026-11-30"
     },
+    tipoDefault: "noGarantizado",
     zeta: {
-      tnaDesc: 25.73
+      tnaDesc: 31.24
     },
     costos: {
       iva: 0.21,
@@ -196,13 +198,19 @@ const ZETA_CONFIG = {
       sellosPct: 0
     },
     referenciasCheques: {
-      periodo: "septiembre 2026",
-      fuente: "VetaCap vía Infobae, 21/10/2026",
-      nota: "MAV Data es una web. No hay API pública verificada: estos valores se cargan a mano.",
-      promedio: 26.84,
-      avalado: 25.73,
-      noGarantizado: 29.23,
-      garantiaMav: 24.92
+      periodo: "noviembre 2026",
+      fuente: "MAV, noviembre 2026",
+      nota: "TNA promedio ponderado por segmento. MAV Data no tiene API pública verificada: estos valores se cargan a mano. El promedio general no viene publicado: el que se muestra es el ponderado por el volumen de los tres segmentos.",
+      // Volúmenes de CPD en millones de pesos. No garantizado ≈ 78% del total.
+      volumenNoGarantizado: 1081366,
+      volumenAvalado: 278341,
+      volumenGarantiaMav: 25343,
+      // (31,24×1.081.366 + 25,90×278.341 + 25,27×25.343) / 1.385.050 = 30,0576 → 30,06
+      promedio: 30.06,
+      promedioEtiqueta: "Promedio ponderado por volumen",
+      avalado: 25.90,
+      noGarantizado: 31.24,
+      garantiaMav: 25.27
     }
   },
 
