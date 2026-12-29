@@ -1252,12 +1252,13 @@ function setupEventListeners() {
 function setMacroPlazo(days) {
   const term = Number(days) === 60 ? 60 : 30;
   macroLetraPlazoDays = term;
+  currentPlazo = term;
   if (!macroLetraManual) selectedLecapTicker = null;
   letraTnaDirty = false;
-  if (isMacroLetraMode()) {
-    currentPlazo = term;
-    calculateYield();
-  }
+  const display = document.getElementById('display-plazo');
+  if (display) display.textContent = term + ' días';
+  updatePlazoPills();
+  if (isMacroLetraMode()) calculateYield();
 }
 
 function useLetraVto() {
@@ -1738,6 +1739,7 @@ function syncChequeMode() {
   if (slider) {
     slider.max = cheque ? '180' : (lecapInst ? '365' : (macro ? '60' : '35'));
     slider.disabled = !!macro;
+    slider.classList.toggle('hidden', !!macro);
     slider.classList.toggle('accent-fuchsia-500', cheque);
     slider.classList.toggle('accent-sky-500', macro);
     slider.classList.toggle('accent-blue-500', !cheque && !macro);
@@ -2845,7 +2847,7 @@ function renderMacroLetraMenu(scenario) {
   if (criterion) criterion.textContent = pick.criterion || '';
   if (chosen) {
     chosen.textContent = pick.letter
-      ? `${pick.letter.ticker}, vence ${shortVencimiento(pick.letter.vencimiento || pick.letter.maturity)}, ${pick.letter.diasHoy} días`
+      ? `${pick.letter.ticker}, vence ${pick.letter.vencimiento || shortVencimiento(pick.letter.maturity)}, ${pick.letter.dias || pick.letter.diasHoy} días`
       : 'No hay una letra vigente.';
   }
   if (warning) {
@@ -2867,7 +2869,7 @@ function renderMacroLetraMenu(scenario) {
     return `<tr class="${selected ? 'bg-sky-500/10' : ''}">
       <td class="py-1.5 pr-3 font-mono font-bold text-white">${escapeHtml(letter.ticker)}</td>
       <td class="py-1.5 pr-3 text-slate-300">${escapeHtml(vto)}</td>
-      <td class="py-1.5 pr-3 font-mono text-slate-200">${letter.diasHoy}</td>
+      <td class="py-1.5 pr-3 font-mono text-slate-200">${letter.dias || letter.diasHoy}</td>
       <td class="py-1.5 pr-3 font-mono text-slate-200">${formatPercentPoints(letter.tna)}</td>
       <td class="py-1.5 pr-3 font-mono text-slate-200">${formatPercentPoints(net.tnaNeta)}</td>
       <td class="py-1.5 text-right">
