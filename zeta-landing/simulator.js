@@ -2286,6 +2286,17 @@ function currentLecapPick() {
   const source = (ZETA_CONFIG.marketRates && ZETA_CONFIG.marketRates.lecaps) || [];
   const configured = Number(ZETA_CONFIG.macroVsLetra && ZETA_CONFIG.macroVsLetra.maxGapDays);
   const maxGapDays = isFinite(configured) && configured >= 0 ? configured : undefined;
+  if (isMacroLetraMode() && typeof resolveMacroLetraHorizon === 'function') {
+    const minDias = Number(ZETA_CONFIG.macroVsLetra && ZETA_CONFIG.macroVsLetra.minDias);
+    return resolveMacroLetraHorizon(source, {
+      mode: lecapMode,
+      ticker: lecapMode === 'letra' ? (selectedLecapTicker || manualLecapTicker) : manualLecapTicker,
+      plazoDays: currentPlazo,
+      today: new Date(),
+      maxGapDays,
+      minDias: isFinite(minDias) && minDias >= 1 ? minDias : 30
+    });
+  }
   if (typeof resolveLecapHorizon === 'function') {
     return resolveLecapHorizon(source, {
       mode: lecapMode,
@@ -2327,8 +2338,13 @@ function shortVencimiento(value) {
   return value || '';
 }
 
-function gapPhrase(letter, plazo) {
-  const diff = letter.diasHoy - plazo;
+function letraShownDays(letter, pick) {
+  if (pick && pick.daysKey === 'dias' && letter && Number(letter.dias) > 0) return Number(letter.dias);
+  return letter ? Number(letter.diasHoy) : null;
+}
+
+function gapPhrase(letter, plazo, pick) {
+  const diff = letraShownDays(letter, pick) - plazo;
   if (diff === 0) return 'vence en el plazo pedido';
   if (diff < 0) return Math.abs(diff) + ' días antes del plazo pedido';
   return diff + ' días después del plazo pedido';
@@ -2337,25 +2353,33 @@ function gapPhrase(letter, plazo) {
 function formatLetraElegida(pick) {
   if (!pick.letter) return 'No hay una letra vigente.';
   const vto = shortVencimiento(pick.letter.vencimiento || pick.letter.maturity);
+  const days = letraShownDays(pick.letter, pick);
+  const desde = pick.daysKey === 'dias' ? ' desde la liquidación' : '';
   if (pick.mode === 'letra') {
-    return `Modo por letra: ${pick.letter.ticker}, vence ${vto}, ${pick.letter.diasHoy} días`;
+    return `Modo por letra: ${pick.letter.ticker}, vence ${vto}, ${days} días${desde}`;
   }
   const modo = pick.manual ? 'Letra elegida a mano' : 'Letra elegida';
-  return `Modo por plazo. ${modo}: ${pick.letter.ticker}, vence ${vto}, ${pick.letter.diasHoy} días`;
+  return `Modo por plazo. ${modo}: ${pick.letter.ticker}, vence ${vto}, ${days} días${desde}`;
 }
 
 function formatLetraWarning(pick) {
-  if (pick.mode === 'letra') return '';
+  if (pick.mode === 'letra') {
+    if (pick.reason === 'bajo-minimo' && pick.letter) {
+      return `${pick.letter.ticker} tiene ${letraShownDays(pick.letter, pick)} días desde la liquidación. El plazo fijo pide al menos 30. No hay un plazo fijo comparable para esa letra.`;
+    }
+    return '';
+  }
   if (!pick.letter) {
     return 'No quedó ninguna letra vigente. Las ya vencidas se descartan.';
   }
   const vto = shortVencimiento(pick.letter.vencimiento || pick.letter.maturity);
-  const cuanto = gapPhrase(pick.letter, pick.plazo);
+  const days = letraShownDays(pick.letter, pick);
+  const cuanto = gapPhrase(pick.letter, pick.plazo, pick);
   if (pick.manual && !pick.fit) {
-    return `La elegiste a mano: ${pick.letter.ticker} vence ${vto}, ${pick.letter.diasHoy} días, ${cuanto}. La cuenta usa ese vencimiento, no los ${pick.plazo} días tipeados.`;
+    return `La elegiste a mano: ${pick.letter.ticker} vence ${vto}, ${days} días, ${cuanto}. La cuenta usa ese vencimiento, no los ${pick.plazo} días tipeados.`;
   }
   if (pick.fit) return '';
-  return `Ninguna letra calza con ${pick.plazo} días (la tolerancia es ${pick.maxGapDays}). La más cercana es ${pick.letter.ticker}: vence ${vto}, ${pick.letter.diasHoy} días, ${cuanto}. No se la compara como si fuera un plazo de ${pick.plazo} días. Elegila y el plazo pasa a ser ese vencimiento.`;
+  return `Ninguna letra calza con ${pick.plazo} días (la tolerancia es ${pick.maxGapDays}). La más cercana es ${pick.letter.ticker}: vence ${vto}, ${days} días, ${cuanto}. No se la compara como si fuera un plazo de ${pick.plazo} días. Elegila y el plazo pasa a ser ese vencimiento.`;
 }
 
 let syncingLecapHorizon = false;
@@ -2412,7 +2436,7 @@ function syncLecapHorizonUI(pick) {
   const input = document.getElementById('input-plazo-macro');
   const macroLabel = document.getElementById('label-plazo-macro');
   if (input) input.readOnly = porLetra;
-  if (macroLabel) macroLabel.textContent = porLetra ? 'Días hasta el vencimiento' : 'Plazo libre (días)';
+  if (macroLabel) macroLabel.textContent = porLetra ? 'Días desde la liquidación' : 'Plazo libre (días)';
   const slider = document.getElementById('slider-plazo');
   const lockSlider = porLetra && (isMacroLetraMode() || selectedInstrument === 'lecap');
   if (slider) slider.disabled = lockSlider;
@@ -2427,26 +2451,31 @@ function syncLecapHorizonUI(pick) {
     if (!horizon.letter) {
       note.textContent = 'No hay letras vigentes.';
     } else if (porLetra) {
-      note.textContent = `Modo por letra. El plazo es el vencimiento de ${horizon.letter.ticker}: ${horizon.letter.diasHoy} días.`;
+      const days = letraShownDays(horizon.letter, horizon);
+      const desde = horizon.daysKey === 'dias' ? ' desde la liquidación' : '';
+      note.textContent = `Modo por letra. El plazo es el vencimiento de ${horizon.letter.ticker}: ${days} días${desde}.`;
     } else if (horizon.fit) {
-      note.textContent = `Modo por plazo. ${horizon.letter.ticker} calza con ${horizon.plazo} días (vence en ${horizon.letter.diasHoy}).`;
+      note.textContent = `Modo por plazo. ${horizon.letter.ticker} calza con ${horizon.plazo} días (vence en ${letraShownDays(horizon.letter, horizon)}).`;
     } else {
-      note.textContent = `Modo por plazo. ${horizon.letter.ticker} no calza: vence en ${horizon.letter.diasHoy} días, a ${horizon.absGap} del plazo pedido.`;
+      note.textContent = `Modo por plazo. ${horizon.letter.ticker} no calza: vence en ${letraShownDays(horizon.letter, horizon)} días, a ${horizon.absGap} del plazo pedido.`;
     }
   }
   const plazoLabel = document.getElementById('label-plazo');
   if (plazoLabel && (isMacroLetraMode() || selectedInstrument === 'lecap')) {
-    plazoLabel.textContent = porLetra ? 'Días hasta el vencimiento de la letra' : 'Plazo libre (días)';
+    plazoLabel.textContent = porLetra
+      ? (isMacroLetraMode() ? 'Días desde la liquidación hasta el vencimiento' : 'Días hasta el vencimiento de la letra')
+      : 'Plazo libre (días)';
   }
   const chips = document.getElementById('lecap-letter-chips');
   if (!chips) return;
   chips.innerHTML = (horizon.menu || []).map((letter) => {
     const active = horizon.letter && letter.ticker === horizon.letter.ticker;
     const vto = shortVencimiento(letter.vencimiento || letter.maturity);
+    const days = letraShownDays(letter, horizon);
     const cls = active
       ? 'border-sky-500 bg-sky-500/15 text-white'
       : 'border-slate-700 bg-slate-900 text-slate-300';
-    return `<button type="button" data-letra="${escapeHtml(letter.ticker)}" onclick="selectLecapLetra('${escapeHtml(letter.ticker)}')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border ${cls}">${escapeHtml(letter.ticker)} · ${escapeHtml(vto)} · ${letter.diasHoy}d</button>`;
+    return `<button type="button" data-letra="${escapeHtml(letter.ticker)}" onclick="selectLecapLetra('${escapeHtml(letter.ticker)}')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border ${cls}">${escapeHtml(letter.ticker)} · ${escapeHtml(vto)} · ${days}d</button>`;
   }).join('');
 }
 
@@ -2610,21 +2639,23 @@ function getMacroLetraScenario() {
   const pick = currentLecapPick();
   const chosen = pick.letter;
   const comparable = pick.mode === 'letra' ? !!chosen : !!(chosen && (pick.fit || pick.manual));
-  // La TNA de la letra se calculó desde la liquidación (T+1): se aplica a esos
-  // mismos días (letter.dias). El plazo fijo sigue usando los días desde hoy.
-  const letraDays = chosen ? chosen.diasHoy : 0;
-  const letraTnaDays = chosen ? Number(chosen.dias || chosen.diasHoy) : 0;
-  const bankDays = comparable ? letraDays : currentPlazo;
+  // Letra y plazo fijo arrancan en la liquidación de la letra y corren
+  // los mismos días. Si el plazo pedido no calza, el banco sigue con
+  // los días pedidos y la letra no entra.
+  const periodDays = chosen ? Number(chosen.dias || chosen.diasHoy) : 0;
+  const bankDays = comparable
+    ? periodDays
+    : (typeof macroComparisonDays === 'function' ? macroComparisonDays(pick, currentPlazo) : currentPlazo);
   const band = syncMacroReferenceInputs(bankDays, chosen);
   const marketTna = chosen ? Number(chosen.tna) : Number(ZETA_CONFIG.marketRates.lecapTNA);
   const grossTna = letraTnaDirty ? readSignedNumber('macro-tna-letra', marketTna) : marketTna;
   const fees = getLecapFees();
   const letra = chosen
-    ? withBankTax(calcLetraNeta(currentCapital, letraTnaDays, grossTna, fees), getBankTax())
+    ? withBankTax(calcLetraNeta(currentCapital, periodDays, grossTna, fees), getBankTax())
     : { total: null, tnaBruta: null, tnaNeta: null, interes: null, impuesto: null, impuestoExento: true, quedaEnBroker: false, comisionPct: fees.comisionPct, derechosPct: fees.derechosPct };
   const fci = withBankTax(calcFciSimple(currentCapital, bankDays, Number(ZETA_CONFIG.marketRates.fciTNA)), getBankTax());
   const ticker = chosen ? chosen.ticker : 'LECAP';
-  const vtoDays = letraDays;
+  const vtoDays = periodDays;
 
   let bank = null;
   let bankReason = null;
@@ -2708,8 +2739,8 @@ function renderMacroLetraExperience() {
     } else if (scenario.comparable) {
       const same = scenario.plazo === scenario.vtoDays;
       note.textContent = same
-        ? `Se compara a ${scenario.vtoDays} días, el vencimiento de ${scenario.ticker}.`
-        : `Pediste ${scenario.plazo} días. Se compara a ${scenario.vtoDays} días, el vencimiento de ${scenario.ticker}.`;
+        ? `Se compara a ${scenario.vtoDays} días desde la liquidación, el vencimiento de ${scenario.ticker}. El plazo fijo corre esos mismos días.`
+        : `Pediste ${scenario.plazo} días. Se compara a ${scenario.vtoDays} días desde la liquidación, el vencimiento de ${scenario.ticker}. El plazo fijo corre esos mismos días.`;
     } else {
       note.textContent = `Pediste ${scenario.plazo} días. La letra no entra en la comparación.`;
     }
@@ -2863,7 +2894,7 @@ function renderMacroLetraMenu(scenario) {
     return `<tr class="${selected ? 'bg-sky-500/10' : ''}">
       <td class="py-1.5 pr-3 font-mono font-bold text-white">${escapeHtml(letter.ticker)}</td>
       <td class="py-1.5 pr-3 text-slate-300">${escapeHtml(vto)}</td>
-      <td class="py-1.5 pr-3 font-mono text-slate-200">${letter.diasHoy}</td>
+      <td class="py-1.5 pr-3 font-mono text-slate-200">${letter.dias || letter.diasHoy}</td>
       <td class="py-1.5 pr-3 font-mono text-slate-200">${formatPercentPoints(letter.tna)}</td>
       <td class="py-1.5 pr-3 font-mono text-slate-200">${formatPercentPoints(net.tnaNeta)}</td>
       <td class="py-1.5 text-right">
