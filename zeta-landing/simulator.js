@@ -878,6 +878,7 @@ function selectInstrument(inst) {
   renderQuickCapitalButtons();
   updateInstrumentVisuals();
   setPlazo(currentPlazo);
+  if (inst === 'cheques') applyChequeTipoSelection(true);
 }
 
 function caucionTnaForDays(days) {
@@ -1163,6 +1164,7 @@ function setupEventListeners() {
     el.addEventListener('input', () => {
       if (id === 'cheque-tna-bank') chequeBankTnaDirty = true;
       if (id === 'cheque-bank-label') chequeBankLabelDirty = true;
+      if (id === 'cheque-tna-zeta') updateChequeBucketNote();
       if (isChequeMode()) calculateYield();
     });
   });
@@ -1192,6 +1194,7 @@ function setupEventListeners() {
       if (!source || !zetaTna) return;
       zetaTna.value = source.value;
       syncChequeTipoFromRate(source.value);
+      updateChequeBucketNote();
       if (isChequeMode()) calculateYield();
     });
   }
@@ -1326,6 +1329,7 @@ function setPlazo(days) {
   if (currentCurrency === 'ARS' && selectedInstrument !== 'cheques' && selectedInstrument !== 'macroLetra') {
     updateCaucionRateForDays(safe);
   }
+  if (isChequeMode() && changed) applyChequeTipoSelection(true);
 
   calculateYield();
 }
@@ -1776,10 +1780,10 @@ function getChequeConfig() {
   const costos = cfg.costos || {};
   const refs = cfg.referenciasCheques || {};
   return {
-    bankLabel: cfg.bankLabel || 'Promedio bancario (BCRA)',
+    bankLabel: cfg.bankLabel || 'Promedio bancario',
     bank: { tnaDesc: numberOr(cfg.bank && cfg.bank.tnaDesc, 28.93) },
     tipoDefault: cfg.tipoDefault || 'noGarantizado',
-    zeta: { tnaDesc: numberOr(cfg.zeta && cfg.zeta.tnaDesc, 31.24) },
+    zeta: { tnaDesc: numberOr(cfg.zeta && cfg.zeta.tnaDesc, 30.5) },
     costos: {
       iva: numberOr(costos.iva, example.iva != null ? example.iva : 0.21),
       mavVentaPct: numberOr(costos.mavVentaPct, 0.06),
@@ -1807,7 +1811,8 @@ function getChequeConfig() {
       garantiaMav: numberOr(refs.garantiaMav, 25.27),
       volumenNoGarantizado: numberOr(refs.volumenNoGarantizado, 1081366),
       volumenAvalado: numberOr(refs.volumenAvalado, 278341),
-      volumenGarantiaMav: numberOr(refs.volumenGarantiaMav, 25343)
+      volumenGarantiaMav: numberOr(refs.volumenGarantiaMav, 25343),
+      plazos: refs.plazos || null
     }
   };
 }
@@ -1857,8 +1862,8 @@ function applyChequeBankRateFromBcra() {
   const live = ref.fuente === 'bcra';
   if (hint) {
     hint.textContent = month
-      ? `Promedio bancario (BCRA)${live ? '' : ', último valor cargado'} · ${month}. Editable.`
-      : 'Promedio bancario (BCRA). Editable.';
+      ? `BCRA${live ? '' : ', último valor cargado'}, ${month}. Editable.`
+      : 'BCRA. Editable.';
   }
   if (chequeBankTnaDirty) return;
   const bankTna = document.getElementById('cheque-tna-bank');
@@ -1873,15 +1878,62 @@ function chequeTipoRateInputId(tipo) {
   return 'cheque-ref-no-garantizado';
 }
 
+function chequeTipoPlazoKey(tipo) {
+  if (tipo === 'avalado') return 'avalado';
+  if (tipo === 'garantizado') return 'garantiaMav';
+  return 'noGarantizado';
+}
+
+function chequeTipoLabel(tipo) {
+  if (tipo === 'avalado') return 'Avalado (SGR)';
+  if (tipo === 'garantizado') return 'Garantizado MAV';
+  return 'No garantizado';
+}
+
+function chequePlazoTable() {
+  const refs = getChequeConfig().referencias;
+  if (refs.plazos) return refs.plazos;
+  if (typeof CHEQUE_MAV_TASAS_PLAZO !== 'undefined') return CHEQUE_MAV_TASAS_PLAZO;
+  return null;
+}
+
+function chequeRateForCurrentSelection() {
+  const tipoEl = document.getElementById('cheque-tipo');
+  const tipo = tipoEl ? tipoEl.value : 'noGarantizado';
+  const days = isChequeMode() ? currentPlazo : chequePlazoDays;
+  if (typeof chequeMavTasaPorPlazo === 'function') {
+    return chequeMavTasaPorPlazo(chequeTipoPlazoKey(tipo), days, chequePlazoTable());
+  }
+  return null;
+}
+
+function updateChequeBucketNote() {
+  const note = document.getElementById('cheque-bucket-note');
+  if (!note) return;
+  const tipoEl = document.getElementById('cheque-tipo');
+  const tipo = tipoEl ? tipoEl.value : 'noGarantizado';
+  const pick = chequeRateForCurrentSelection();
+  if (!pick) {
+    note.textContent = '';
+    return;
+  }
+  const zetaTna = document.getElementById('cheque-tna-zeta');
+  const current = zetaTna ? Number(String(zetaTna.value).trim().replace(',', '.')) : NaN;
+  const edited = isFinite(current) && Math.abs(current - pick.tna) > 0.001;
+  note.textContent = `${chequeTipoLabel(tipo)} · tramo ${pick.label} · MAV, noviembre 2026.${edited ? ' TNA editada a mano.' : ''}`;
+}
+
 function applyChequeTipoSelection(loadRate) {
   const tipoEl = document.getElementById('cheque-tipo');
   const tipo = tipoEl ? tipoEl.value : 'noGarantizado';
   const note = document.getElementById('cheque-tipo-note');
   if (note) note.classList.toggle('hidden', tipo !== 'avalado');
-  if (!loadRate) return;
-  const source = document.getElementById(chequeTipoRateInputId(tipo));
-  const zetaTna = document.getElementById('cheque-tna-zeta');
-  if (source && zetaTna && String(source.value).trim() !== '') zetaTna.value = source.value;
+  if (loadRate) {
+    const pick = chequeRateForCurrentSelection();
+    const zetaTna = document.getElementById('cheque-tna-zeta');
+    if (pick && zetaTna) zetaTna.value = String(pick.tna);
+  }
+  updateChequeBucketNote();
 }
 
 function syncChequeTipoFromRate(raw) {
@@ -1907,12 +1959,14 @@ function syncChequeTipoFromRate(raw) {
 }
 
 function chequeBankDisplayLabel(typedLabel, cfg) {
-  const base = (typedLabel || cfg.bankLabel || 'Promedio bancario (BCRA)').trim();
-  if (chequeBankLabelDirty && typedLabel) return typedLabel;
-  const month = monthYearLabel(chequeBankRateFromMarket().fecha);
-  if (!month) return base;
-  if (base.indexOf(month) !== -1) return base;
-  return `${base} · ${month}`;
+  return (typedLabel || cfg.bankLabel || 'Promedio bancario').trim();
+}
+
+function chequeBankSourceLine() {
+  const ref = chequeBankRateFromMarket();
+  const month = monthYearLabel(ref.fecha);
+  const live = ref.fuente === 'bcra' ? '' : ', último valor cargado';
+  return month ? `BCRA${live}, ${month}` : 'BCRA';
 }
 
 function initChequeControls() {
@@ -2009,6 +2063,7 @@ function getChequeScenario() {
   const labelInput = document.getElementById('cheque-bank-label');
   const typedLabel = labelInput ? labelInput.value.trim() : '';
   const bankLabel = chequeBankDisplayLabel(typedLabel, cfg);
+  const bankSource = chequeBankSourceLine();
   const bankFallback = chequeBankRateFromMarket().valor;
   const bankTna = readOptionalNumber('cheque-tna-bank', bankFallback != null ? bankFallback : cfg.bank.tnaDesc);
   const zetaTna = readOptionalNumber('cheque-tna-zeta', cfg.zeta.tnaDesc);
@@ -2040,6 +2095,7 @@ function getChequeScenario() {
 
   return {
     bankLabel,
+    bankSource,
     bank,
     zeta,
     conviene,
@@ -2054,7 +2110,7 @@ function renderChequeExperience() {
   const grid = document.getElementById('cheque-comparison-grid');
   if (grid) {
     grid.innerHTML = [
-      renderChequeSideCard('banco', scenario.bankLabel, scenario.bank, scenario),
+      renderChequeSideCard('banco', scenario.bankLabel, scenario.bank, scenario, scenario.bankSource),
       renderChequeSideCard('zeta', 'Propuesta Zeta', scenario.zeta, scenario)
     ].join('');
   }
@@ -2124,7 +2180,7 @@ function renderChequeExperience() {
   renderChequeWait(scenario);
 }
 
-function renderChequeSideCard(key, title, quote, scenario) {
+function renderChequeSideCard(key, title, quote, scenario, sourceLine) {
   const won = scenario.winner === key;
   const border = won
     ? 'border-emerald-500 bg-emerald-500/10'
@@ -2140,6 +2196,7 @@ function renderChequeSideCard(key, title, quote, scenario) {
         <div class="min-w-0">
           <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">${key === 'zeta' ? 'Propuesta' : 'Banco'}</p>
           <h5 class="font-bold text-white text-sm leading-snug">${escapeHtml(title)}</h5>
+          ${sourceLine ? `<p class="text-[10px] text-slate-500 mt-0.5">${escapeHtml(sourceLine)}</p>` : ''}
           <p class="text-[11px] text-slate-400 mt-0.5">TNA descuento ${formatPercentPoints(quote.tnaDesc)}</p>
         </div>
         ${badge}

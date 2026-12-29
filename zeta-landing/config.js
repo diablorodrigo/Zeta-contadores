@@ -170,7 +170,7 @@ const ZETA_CONFIG = {
   // Caución y letras también se refrescan. Si una fuente falla, queda la
   // última foto fechada (cheque-market.js).
   chequeDiscount: {
-    bankLabel: "Promedio bancario (BCRA)",
+    bankLabel: "Promedio bancario",
     bank: {
       tnaDesc: 28.93,
       serieBcra: 1729,
@@ -178,7 +178,9 @@ const ZETA_CONFIG = {
     },
     tipoDefault: "noGarantizado",
     zeta: {
-      tnaDesc: 31.24
+      // Default: no garantizado a 90 días, tramo 61-120. La pantalla lo pisa
+      // con el tramo del plazo elegido.
+      tnaDesc: 30.5
     },
     costos: {
       iva: 0.21,
@@ -210,7 +212,14 @@ const ZETA_CONFIG = {
       promedioEtiqueta: "Promedio ponderado por volumen",
       avalado: 25.90,
       noGarantizado: 31.24,
-      garantiaMav: 25.27
+      garantiaMav: 25.27,
+      // Tasas de referencia por plazo, CPD, noviembre 2026. Tramos MAV:
+      // corto 0-60, medio 61-120, largo 121-365. No interpolar.
+      plazos: {
+        noGarantizado: { corto: 28.5, medio: 30.5, largo: 34.7 },
+        avalado: { corto: 24.5, medio: 25.7, largo: 27.4 },
+        garantiaMav: { corto: 25.0, medio: 24.9, largo: 25.9 }
+      }
     }
   },
 

@@ -30,15 +30,15 @@ Plataforma corporativa de colocación de liquidez transitoria con control de acc
 - **LECAP Corta:** La más corta que llega a 30 días, para poder compararla con un plazo fijo. El respaldo escrito es **S29E7 al 25,63% TNA** (cierre 29/12/2026, último operado 109,381; TIR 28,87%; paga 111,68 cada 100 nominales). En vivo la pisa `/api/rates`.
 - **Plazo Fijo Tradicional:** **~19.5% TNA** (promedio grandes bancos BNA / Galicia / Santander, inmovilizado a 30 días).
 - **Dólares (USD):** Toggle de moneda en el encabezado con colocación fija al 5.0% anual.
-- **Descuento de cheques:** compara el promedio bancario (BCRA) contra la propuesta Zeta, con el costo efectivo (TNA y TEA) y el líquido. Se elige el tipo de cheque (no garantizado, avalado SGR o garantizado MAV). Al lado de la tasa pactada están las referencias de cheques de noviembre 2026 (cargadas a mano) y las series del BCRA. Abajo se compara, al plazo del cheque, contra caución, plazo fijo y LECAP/Boncap.
+- **Descuento de cheques:** compara el promedio bancario contra la propuesta Zeta, con el costo efectivo (TNA y TEA) y el líquido. Se elige el tipo de cheque (no garantizado, avalado SGR o garantizado MAV) y la tasa sale del tramo de plazo. Al lado están los promedios de noviembre 2026 (cargados a mano) y las series del BCRA. Abajo se compara, al plazo del cheque, contra caución, plazo fijo y LECAP/Boncap.
 
 ---
 
 ## Descuento de cheques
 
-En `config.js`, bloque `ZETA_CONFIG.chequeDiscount`. El tipo arranca en no garantizado (31,24% TNA, cerca del 78% del volumen de noviembre). Avalado queda en 25,90% y garantizado MAV en 25,27%. La TNA de Zeta se carga con el tipo elegido y se puede pisar. El lado banco arranca en el promedio BCRA de documentos descontados (serie 1729, 28,93% al 30/11/2026) y también se puede pisar. En avalado, el costo de la SGR no entra salvo que se cargue en el campo de aval (default 0).
+En `config.js`, bloque `ZETA_CONFIG.chequeDiscount`. El tipo arranca en no garantizado. Al elegir tipo o plazo, la TNA de Zeta toma el tramo MAV de noviembre 2026: 0-60, 61-120 o 121-365 días. A 60 días: no garantizado 28,5%, avalado 24,5%, garantizado MAV 25,0%. A 90 días: 30,5%, 25,7% y 24,9%. La tasa sigue editable. El lado banco arranca en el promedio BCRA de documentos descontados (serie 1729, 28,93% al 30/11/2026) y también se puede pisar. En avalado, el costo de la SGR no entra salvo que se cargue en el campo de aval (default 0).
 
-`referenciasCheques` son valores de noviembre 2026 (MAV, noviembre 2026): avalado 25,90%, garantizado MAV 25,27%, no garantizado 31,24%. Volúmenes: no garantizado $1.081.366 M, avalado $278.341 M, garantizado $25.343 M. MAV no publica un promedio general: la pantalla muestra 30,06%, ponderado por esos volúmenes. MAV Data no tiene una API pública verificada, así que no los pisa el refresco. Quedan editables, con la fecha y la fuente a la vista.
+`referenciasCheques` guarda los promedios de noviembre 2026 (MAV, noviembre 2026): avalado 25,90%, garantizado MAV 25,27%, no garantizado 31,24%. Volúmenes: no garantizado $1.081.366 M, avalado $278.341 M, garantizado $25.343 M. MAV no publica un promedio general: la pantalla muestra 30,06%, ponderado por esos volúmenes, y lo etiqueta como promedio. Las tasas por plazo están en `plazos` y no se interpolan. MAV Data no tiene una API pública verificada, así que no las pisa el refresco.
 
 `/api/rates` suma, para esta pantalla:
 

@@ -340,6 +340,36 @@ var CHEQUE_MAV_VOLUMENES = {
   garantiaMav: 25343
 };
 
+var CHEQUE_MAV_TASAS_PLAZO = {
+  noGarantizado: { corto: 28.5, medio: 30.5, largo: 34.7 },
+  avalado: { corto: 24.5, medio: 25.7, largo: 27.4 },
+  garantiaMav: { corto: 25.0, medio: 24.9, largo: 25.9 }
+};
+
+function chequeMavBucket(days) {
+  var d = chequeMarketFinite(days);
+  if (!(d > 0)) return null;
+  if (d <= 60) return { key: 'corto', label: '0-60 días', tramo: 'corto' };
+  if (d <= 120) return { key: 'medio', label: '61-120 días', tramo: 'medio' };
+  if (d <= 365) return { key: 'largo', label: '121-365 días', tramo: 'largo' };
+  return null;
+}
+
+function chequeMavTasaPorPlazo(tipo, days, table) {
+  var bucket = chequeMavBucket(days);
+  var rates = (table || CHEQUE_MAV_TASAS_PLAZO)[tipo];
+  if (!bucket || !rates) return null;
+  var tna = chequeMarketFinite(rates[bucket.key]);
+  if (tna == null) return null;
+  return {
+    tna: tna,
+    bucket: bucket.key,
+    label: bucket.label,
+    tramo: bucket.tramo,
+    tipo: tipo
+  };
+}
+
 function chequeMavPromedioPonderado(tasas, volumenes) {
   var rates = tasas || {};
   var vols = volumenes || CHEQUE_MAV_VOLUMENES;
@@ -410,6 +440,9 @@ if (typeof module !== 'undefined' && module.exports) {
     sameTermPlacement: sameTermPlacement,
     waitVerdict: waitVerdict,
     CHEQUE_MAV_VOLUMENES: CHEQUE_MAV_VOLUMENES,
+    CHEQUE_MAV_TASAS_PLAZO: CHEQUE_MAV_TASAS_PLAZO,
+    chequeMavBucket: chequeMavBucket,
+    chequeMavTasaPorPlazo: chequeMavTasaPorPlazo,
     chequeMavPromedioPonderado: chequeMavPromedioPonderado
   };
 }

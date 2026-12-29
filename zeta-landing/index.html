@@ -589,6 +589,7 @@
                 <p id="cheque-tipo-note" class="hidden text-[11px] leading-relaxed text-amber-200 bg-amber-500/10 border border-amber-500/25 rounded-xl px-3 py-2 mt-2">
                   El costo de la garantía SGR no está incluido, salvo que lo cargues en Aval SGR. Ese campo arranca en 0.
                 </p>
+                <p id="cheque-bucket-note" class="text-[11px] leading-relaxed text-slate-400 mt-2">No garantizado · tramo 61-120 días · MAV, noviembre 2026.</p>
               </div>
               <div>
                 <label for="cheque-bank-label" class="block text-xs font-semibold text-slate-300 mb-1.5">Referencia bancaria</label>
@@ -597,7 +598,7 @@
                   type="text"
                   maxlength="40"
                   autocomplete="off"
-                  value="Promedio bancario (BCRA)"
+                  value="Promedio bancario"
                   class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm outline-none focus:border-fuchsia-500 focus:ring-2 focus:ring-fuchsia-500/20 transition"
                 >
               </div>
@@ -616,7 +617,7 @@
                     >
                     <span class="text-xs font-mono font-bold text-slate-400">%</span>
                   </div>
-                  <p id="cheque-bank-rate-hint" class="text-[10px] text-slate-500 mt-1.5">Promedio bancario (BCRA) · noviembre 2026. Editable.</p>
+                  <p id="cheque-bank-rate-hint" class="text-[10px] text-slate-500 mt-1.5">BCRA, noviembre 2026. Editable.</p>
                 </div>
                 <div>
                   <label for="cheque-tna-zeta" class="block text-xs font-semibold text-slate-300 mb-1.5">TNA descuento Zeta</label>
@@ -627,7 +628,7 @@
                       min="0"
                       step="0.01"
                       inputmode="decimal"
-                      value="31.24"
+                      value="30.5"
                       class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono text-sm outline-none focus:border-fuchsia-500 focus:ring-2 focus:ring-fuchsia-500/20 transition"
                     >
                     <span class="text-xs font-mono font-bold text-slate-400">%</span>
@@ -654,27 +655,28 @@
                       <input id="cheque-ref-promedio" type="number" min="0" step="0.01" inputmode="decimal" value="30.06" class="w-full px-2.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono text-xs outline-none focus:border-fuchsia-500">
                     </div>
                     <div>
-                      <label for="cheque-ref-avalado" class="block text-[10px] font-semibold text-slate-400 mb-1">Avalado (SGR)</label>
+                      <label for="cheque-ref-avalado" class="block text-[10px] font-semibold text-slate-400 mb-1">Promedio avalado</label>
                       <div class="flex gap-1.5">
                         <input id="cheque-ref-avalado" type="number" min="0" step="0.01" inputmode="decimal" value="25.90" class="w-full px-2.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono text-xs outline-none focus:border-fuchsia-500">
                         <button type="button" data-use-input="cheque-ref-avalado" class="shrink-0 px-2.5 rounded-lg border border-fuchsia-500/40 bg-fuchsia-500/10 hover:bg-fuchsia-500/20 text-[10px] font-semibold text-fuchsia-200 cursor-pointer transition">Usar</button>
                       </div>
                     </div>
                     <div>
-                      <label for="cheque-ref-no-garantizado" class="block text-[10px] font-semibold text-slate-400 mb-1">No garantizado</label>
+                      <label for="cheque-ref-no-garantizado" class="block text-[10px] font-semibold text-slate-400 mb-1">Promedio no garantizado</label>
                       <div class="flex gap-1.5">
                         <input id="cheque-ref-no-garantizado" type="number" min="0" step="0.01" inputmode="decimal" value="31.24" class="w-full px-2.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono text-xs outline-none focus:border-fuchsia-500">
                         <button type="button" data-use-input="cheque-ref-no-garantizado" class="shrink-0 px-2.5 rounded-lg border border-fuchsia-500/40 bg-fuchsia-500/10 hover:bg-fuchsia-500/20 text-[10px] font-semibold text-fuchsia-200 cursor-pointer transition">Usar</button>
                       </div>
                     </div>
                     <div>
-                      <label for="cheque-ref-garantia" class="block text-[10px] font-semibold text-slate-400 mb-1">Garantizado MAV</label>
+                      <label for="cheque-ref-garantia" class="block text-[10px] font-semibold text-slate-400 mb-1">Promedio garantizado MAV</label>
                       <div class="flex gap-1.5">
                         <input id="cheque-ref-garantia" type="number" min="0" step="0.01" inputmode="decimal" value="25.27" class="w-full px-2.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono text-xs outline-none focus:border-fuchsia-500">
                         <button type="button" data-use-input="cheque-ref-garantia" class="shrink-0 px-2.5 rounded-lg border border-fuchsia-500/40 bg-fuchsia-500/10 hover:bg-fuchsia-500/20 text-[10px] font-semibold text-fuchsia-200 cursor-pointer transition">Usar</button>
                       </div>
                     </div>
                   </div>
+                  <p id="cheque-plazo-table" class="text-[10px] leading-relaxed text-slate-500">Tasas por plazo, TNA: no garantizado 28,5% / 30,5% / 34,7%; avalado 24,5% / 25,7% / 27,4%; garantizado MAV 25,0% / 24,9% / 25,9% (0-60 / 61-120 / 121-365 días).</p>
                   <button type="button" data-use-input="cheque-ref-promedio" class="text-[11px] font-semibold text-fuchsia-300 hover:underline cursor-pointer">Usar el promedio ponderado en la TNA de Zeta</button>
 
                   <div class="pt-3 border-t border-slate-800 space-y-2">

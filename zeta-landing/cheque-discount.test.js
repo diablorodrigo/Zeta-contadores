@@ -11,7 +11,9 @@ const {
   pickClosestByDays,
   sameTermPlacement,
   waitVerdict,
-  chequeMavPromedioPonderado
+  chequeMavPromedioPonderado,
+  chequeMavBucket,
+  chequeMavTasaPorPlazo
 } = require('./cheque-market.js');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -148,9 +150,12 @@ test('noviembre 2026 deja las tres TNA MAV y un promedio ponderado por volumen',
   assert.equal(refs.volumenAvalado, 278341);
   assert.equal(refs.volumenGarantiaMav, 25343);
   assert.equal(config.chequeDiscount.tipoDefault, 'noGarantizado');
-  assert.equal(config.chequeDiscount.zeta.tnaDesc, 31.24);
+  assert.equal(config.chequeDiscount.zeta.tnaDesc, 30.5);
   assert.equal(config.chequeDiscount.bank.tnaDesc, 28.93);
-  assert.equal(config.chequeDiscount.bankLabel, 'Promedio bancario (BCRA)');
+  assert.equal(config.chequeDiscount.bankLabel, 'Promedio bancario');
+  assert.deepEqual(refs.plazos.noGarantizado, { corto: 28.5, medio: 30.5, largo: 34.7 });
+  assert.deepEqual(refs.plazos.avalado, { corto: 24.5, medio: 25.7, largo: 27.4 });
+  assert.deepEqual(refs.plazos.garantiaMav, { corto: 25.0, medio: 24.9, largo: 25.9 });
   assert.equal(config.chequeDiscount.costos.avalSgrPct, 0);
   const ponderado = chequeMavPromedioPonderado({
     noGarantizado: refs.noGarantizado,
@@ -169,6 +174,10 @@ test('noviembre 2026 deja las tres TNA MAV y un promedio ponderado por volumen',
   assert.match(html, /Avalado \(SGR\)/);
   assert.match(html, /Garantizado MAV/);
   assert.match(html, /No garantizado/);
+  assert.match(html, /Promedio no garantizado/);
+  assert.match(html, /id="cheque-bucket-note"/);
+  assert.match(html, /28,5%/);
+  assert.match(html, /34,7%/);
   assert.doesNotMatch(html, /septiembre 2026/);
   assert.doesNotMatch(html, /Banco Macro/);
   const sim = fs.readFileSync(path.join(__dirname, 'simulator.js'), 'utf8');
@@ -176,16 +185,40 @@ test('noviembre 2026 deja las tres TNA MAV y un promedio ponderado por volumen',
   assert.match(html, /id="cheque-hero-kicker"/);
 });
 
-test('a 60 días el no garantizado puede quedar más caro que el promedio bancario', () => {
+test('el tramo MAV sale del plazo, sin interpolar', () => {
+  assert.equal(chequeMavBucket(60).label, '0-60 días');
+  assert.equal(chequeMavBucket(61).label, '61-120 días');
+  assert.equal(chequeMavBucket(90).label, '61-120 días');
+  assert.equal(chequeMavBucket(120).label, '61-120 días');
+  assert.equal(chequeMavBucket(121).label, '121-365 días');
+  assert.equal(chequeMavTasaPorPlazo('noGarantizado', 60).tna, 28.5);
+  assert.equal(chequeMavTasaPorPlazo('noGarantizado', 90).tna, 30.5);
+  assert.equal(chequeMavTasaPorPlazo('noGarantizado', 150).tna, 34.7);
+  assert.equal(chequeMavTasaPorPlazo('avalado', 60).tna, 24.5);
+  assert.equal(chequeMavTasaPorPlazo('avalado', 90).tna, 25.7);
+  assert.equal(chequeMavTasaPorPlazo('garantiaMav', 60).tna, 25.0);
+  assert.equal(chequeMavTasaPorPlazo('garantiaMav', 90).tna, 24.9);
+  assert.equal(chequeMavTasaPorPlazo('noGarantizado', 60).tna !== 31.24, true);
+});
+
+test('a 60 y 90 días el tramo cambia el líquido contra el promedio bancario', () => {
   const costos = chequeCostoEjemplo();
-  const banco = calcChequeCosto(1000000, 60, Object.assign({}, costos, { tna: 28.93 }));
-  const noGarantizado = calcChequeCosto(1000000, 60, Object.assign({}, costos, { tna: 31.24 }));
-  const avalado = calcChequeCosto(1000000, 60, Object.assign({}, costos, { tna: 25.90 }));
-  const garantizado = calcChequeCosto(1000000, 60, Object.assign({}, costos, { tna: 25.27 }));
-  assert.ok(noGarantizado.liquido < banco.liquido);
-  assert.ok(avalado.liquido > banco.liquido);
-  assert.ok(garantizado.liquido > banco.liquido);
-  assert.equal(avalado.avalSgr, 0);
+  const banco60 = calcChequeCosto(1000000, 60, Object.assign({}, costos, { tna: 28.93 }));
+  const noGar60 = calcChequeCosto(1000000, 60, Object.assign({}, costos, { tna: 28.5 }));
+  const aval60 = calcChequeCosto(1000000, 60, Object.assign({}, costos, { tna: 24.5 }));
+  const gar60 = calcChequeCosto(1000000, 60, Object.assign({}, costos, { tna: 25.0 }));
+  assert.ok(aval60.liquido > banco60.liquido);
+  assert.ok(gar60.liquido > banco60.liquido);
+  assert.ok(noGar60.liquido > banco60.liquido);
+  assert.equal(aval60.avalSgr, 0);
+
+  const banco90 = calcChequeCosto(1000000, 90, Object.assign({}, costos, { tna: 28.93 }));
+  const noGar90 = calcChequeCosto(1000000, 90, Object.assign({}, costos, { tna: 30.5 }));
+  const aval90 = calcChequeCosto(1000000, 90, Object.assign({}, costos, { tna: 25.7 }));
+  const gar90 = calcChequeCosto(1000000, 90, Object.assign({}, costos, { tna: 24.9 }));
+  assert.ok(noGar90.liquido < banco90.liquido);
+  assert.ok(aval90.liquido > banco90.liquido);
+  assert.ok(gar90.liquido > banco90.liquido);
 });
 
 test('la TNA de la foto de letras reproduce lecap_tir y sin precio queda fechada', () => {
