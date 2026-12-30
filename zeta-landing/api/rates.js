@@ -25,7 +25,8 @@
  * 7. Referencias del descuento de cheques: series BCRA v4.0 (sin clave) y
  *    TNA/TEA de LECAP/Boncap con precio Data912 y pago final contractual.
  *    Si el BCRA o Data912 no responden, la respuesta trae la última foto
- *    fechada. Las tasas de cheques de septiembre no salen de esta función.
+ *    fechada. Las tasas MAV de cheques no salen de esta función: se cargan
+ *    a mano. El promedio bancario de descuento sí sale de la serie BCRA 1729.
  *
  * Los baldes de caución sin fila viva no se inventan: quedan en el fallback.
  * Cache: 30 minutos (1800 segundos).

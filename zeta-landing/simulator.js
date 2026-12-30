@@ -15,6 +15,8 @@ let macroPlazoFollowsVto = false;
 let macroLetraManual = false;
 let macroTnaDirty = false;
 let letraTnaDirty = false;
+let chequeBankTnaDirty = false;
+let chequeBankLabelDirty = false;
 let manualLecapTicker = null;
 let lecapMode = 'letra';
 let selectedLecapTicker = null;
@@ -258,6 +260,7 @@ async function fetchDirectArgentinaDatos() {
         const panel = bcraPanelFromSources(parseBcraMonetarias(await bRes.json()));
         if (panel && panel.series && panel.series.some((row) => row.fuente === 'bcra')) {
           ZETA_CONFIG.marketRates.bcra = panel;
+          applyChequeBankRateFromBcra();
           updated = true;
         }
       }
@@ -422,6 +425,7 @@ function applyFetchedRates(newRates, timestamp, origin, meta) {
   if (newRates.usdRateAnnual) ZETA_CONFIG.marketRates.usdRateAnnual = newRates.usdRateAnnual;
   if (newRates.bcra && Array.isArray(newRates.bcra.series) && newRates.bcra.series.length) {
     ZETA_CONFIG.marketRates.bcra = newRates.bcra;
+    applyChequeBankRateFromBcra();
   }
   if (newRates.chequeLecaps && Array.isArray(newRates.chequeLecaps.letters)) {
     ZETA_CONFIG.marketRates.chequeLecaps = newRates.chequeLecaps;
@@ -874,6 +878,7 @@ function selectInstrument(inst) {
   renderQuickCapitalButtons();
   updateInstrumentVisuals();
   setPlazo(currentPlazo);
+  if (inst === 'cheques') applyChequeTipoSelection(true);
 }
 
 function caucionTnaForDays(days) {
@@ -1157,9 +1162,19 @@ function setupEventListeners() {
     const el = document.getElementById(id);
     if (!el) return;
     el.addEventListener('input', () => {
+      if (id === 'cheque-tna-bank') chequeBankTnaDirty = true;
+      if (id === 'cheque-bank-label') chequeBankLabelDirty = true;
+      if (id === 'cheque-tna-zeta') updateChequeBucketNote();
       if (isChequeMode()) calculateYield();
     });
   });
+  const chequeTipo = document.getElementById('cheque-tipo');
+  if (chequeTipo) {
+    chequeTipo.addEventListener('change', () => {
+      applyChequeTipoSelection(true);
+      if (isChequeMode()) calculateYield();
+    });
+  }
   [
     'cheque-cobro-fci', 'cheque-aplicar-compra', 'cheque-iva-intereses', 'cheque-comision-banco-iva', 'cheque-aval-sgr-iva', 'cheque-computo'
   ].forEach(id => {
@@ -1178,6 +1193,8 @@ function setupEventListeners() {
       const zetaTna = document.getElementById('cheque-tna-zeta');
       if (!source || !zetaTna) return;
       zetaTna.value = source.value;
+      syncChequeTipoFromRate(source.value);
+      updateChequeBucketNote();
       if (isChequeMode()) calculateYield();
     });
   }
@@ -1312,6 +1329,7 @@ function setPlazo(days) {
   if (currentCurrency === 'ARS' && selectedInstrument !== 'cheques' && selectedInstrument !== 'macroLetra') {
     updateCaucionRateForDays(safe);
   }
+  if (isChequeMode() && changed) applyChequeTipoSelection(true);
 
   calculateYield();
 }
@@ -1762,9 +1780,10 @@ function getChequeConfig() {
   const costos = cfg.costos || {};
   const refs = cfg.referenciasCheques || {};
   return {
-    bankLabel: cfg.bankLabel || 'Banco',
-    bank: { tnaDesc: numberOr(cfg.bank && cfg.bank.tnaDesc, 27.5) },
-    zeta: { tnaDesc: numberOr(cfg.zeta && cfg.zeta.tnaDesc, example.tna || 25.73) },
+    bankLabel: cfg.bankLabel || 'Promedio bancario',
+    bank: { tnaDesc: numberOr(cfg.bank && cfg.bank.tnaDesc, 28.93) },
+    tipoDefault: cfg.tipoDefault || 'noGarantizado',
+    zeta: { tnaDesc: numberOr(cfg.zeta && cfg.zeta.tnaDesc, 30.5) },
     costos: {
       iva: numberOr(costos.iva, example.iva != null ? example.iva : 0.21),
       mavVentaPct: numberOr(costos.mavVentaPct, 0.06),
@@ -1783,13 +1802,17 @@ function getChequeConfig() {
       sellosPct: numberOr(costos.sellosPct, 0)
     },
     referencias: {
-      periodo: refs.periodo || 'septiembre 2026',
-      fuente: refs.fuente || 'VetaCap vía Infobae, 21/10/2026',
+      periodo: refs.periodo || 'noviembre 2026',
+      fuente: refs.fuente || 'MAV, noviembre 2026',
       nota: refs.nota || 'Estos valores se cargan a mano.',
-      promedio: numberOr(refs.promedio, 26.84),
-      avalado: numberOr(refs.avalado, 25.73),
-      noGarantizado: numberOr(refs.noGarantizado, 29.23),
-      garantiaMav: numberOr(refs.garantiaMav, 24.92)
+      promedio: numberOr(refs.promedio, 30.06),
+      avalado: numberOr(refs.avalado, 25.90),
+      noGarantizado: numberOr(refs.noGarantizado, 31.24),
+      garantiaMav: numberOr(refs.garantiaMav, 25.27),
+      volumenNoGarantizado: numberOr(refs.volumenNoGarantizado, 1081366),
+      volumenAvalado: numberOr(refs.volumenAvalado, 278341),
+      volumenGarantiaMav: numberOr(refs.volumenGarantiaMav, 25343),
+      plazos: refs.plazos || null
     }
   };
 }
@@ -1809,15 +1832,154 @@ function readOptionalNumber(id, fallback) {
   return n;
 }
 
+function monthYearLabel(iso) {
+  const months = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  const match = /^(\d{4})-(\d{2})/.exec(String(iso || ''));
+  if (!match) return '';
+  const month = months[Number(match[2]) - 1];
+  return month ? `${month} ${match[1]}` : '';
+}
+
+function chequeBankRateFromMarket() {
+  seedChequeMarketFallbacks();
+  const panel = (typeof ZETA_CONFIG !== 'undefined' && ZETA_CONFIG.marketRates && ZETA_CONFIG.marketRates.bcra) || null;
+  const row = panel && typeof bcraSeriesByKey === 'function' ? bcraSeriesByKey(panel, 'documentosDescontados') : null;
+  if (row && row.valor != null && isFinite(Number(row.valor))) return row;
+  const cfg = getChequeConfig();
+  return {
+    id: 1729,
+    valor: cfg.bank.tnaDesc,
+    fecha: '2026-11-30',
+    fuente: 'cargado',
+    stale: true
+  };
+}
+
+function applyChequeBankRateFromBcra() {
+  const ref = chequeBankRateFromMarket();
+  const hint = document.getElementById('cheque-bank-rate-hint');
+  const month = monthYearLabel(ref.fecha);
+  const live = ref.fuente === 'bcra';
+  if (hint) {
+    hint.textContent = month
+      ? `BCRA${live ? '' : ', último valor cargado'}, ${month}. Editable.`
+      : 'BCRA. Editable.';
+  }
+  if (chequeBankTnaDirty) return;
+  const bankTna = document.getElementById('cheque-tna-bank');
+  if (bankTna && document.activeElement !== bankTna && ref.valor != null) {
+    bankTna.value = String(ref.valor);
+  }
+}
+
+function chequeTipoRateInputId(tipo) {
+  if (tipo === 'avalado') return 'cheque-ref-avalado';
+  if (tipo === 'garantizado') return 'cheque-ref-garantia';
+  return 'cheque-ref-no-garantizado';
+}
+
+function chequeTipoPlazoKey(tipo) {
+  if (tipo === 'avalado') return 'avalado';
+  if (tipo === 'garantizado') return 'garantiaMav';
+  return 'noGarantizado';
+}
+
+function chequeTipoLabel(tipo) {
+  if (tipo === 'avalado') return 'Avalado (SGR)';
+  if (tipo === 'garantizado') return 'Garantizado MAV';
+  return 'No garantizado';
+}
+
+function chequePlazoTable() {
+  const refs = getChequeConfig().referencias;
+  if (refs.plazos) return refs.plazos;
+  if (typeof CHEQUE_MAV_TASAS_PLAZO !== 'undefined') return CHEQUE_MAV_TASAS_PLAZO;
+  return null;
+}
+
+function chequeRateForCurrentSelection() {
+  const tipoEl = document.getElementById('cheque-tipo');
+  const tipo = tipoEl ? tipoEl.value : 'noGarantizado';
+  const days = isChequeMode() ? currentPlazo : chequePlazoDays;
+  if (typeof chequeMavTasaPorPlazo === 'function') {
+    return chequeMavTasaPorPlazo(chequeTipoPlazoKey(tipo), days, chequePlazoTable());
+  }
+  return null;
+}
+
+function updateChequeBucketNote() {
+  const note = document.getElementById('cheque-bucket-note');
+  if (!note) return;
+  const tipoEl = document.getElementById('cheque-tipo');
+  const tipo = tipoEl ? tipoEl.value : 'noGarantizado';
+  const pick = chequeRateForCurrentSelection();
+  if (!pick) {
+    note.textContent = '';
+    return;
+  }
+  const zetaTna = document.getElementById('cheque-tna-zeta');
+  const current = zetaTna ? Number(String(zetaTna.value).trim().replace(',', '.')) : NaN;
+  const edited = isFinite(current) && Math.abs(current - pick.tna) > 0.001;
+  note.textContent = `${chequeTipoLabel(tipo)} · tramo ${pick.label} · MAV, noviembre 2026.${edited ? ' TNA editada a mano.' : ''}`;
+}
+
+function applyChequeTipoSelection(loadRate) {
+  const tipoEl = document.getElementById('cheque-tipo');
+  const tipo = tipoEl ? tipoEl.value : 'noGarantizado';
+  const note = document.getElementById('cheque-tipo-note');
+  if (note) note.classList.toggle('hidden', tipo !== 'avalado');
+  if (loadRate) {
+    const pick = chequeRateForCurrentSelection();
+    const zetaTna = document.getElementById('cheque-tna-zeta');
+    if (pick && zetaTna) zetaTna.value = String(pick.tna);
+  }
+  updateChequeBucketNote();
+}
+
+function syncChequeTipoFromRate(raw) {
+  const tipoEl = document.getElementById('cheque-tipo');
+  if (!tipoEl) return;
+  const n = Number(String(raw || '').trim().replace(',', '.'));
+  if (!isFinite(n)) return;
+  const pairs = [
+    ['noGarantizado', 'cheque-ref-no-garantizado'],
+    ['avalado', 'cheque-ref-avalado'],
+    ['garantizado', 'cheque-ref-garantia']
+  ];
+  for (let i = 0; i < pairs.length; i++) {
+    const input = document.getElementById(pairs[i][1]);
+    if (!input) continue;
+    const rate = Number(String(input.value).trim().replace(',', '.'));
+    if (isFinite(rate) && Math.abs(rate - n) < 0.001) {
+      tipoEl.value = pairs[i][0];
+      applyChequeTipoSelection(false);
+      return;
+    }
+  }
+}
+
+function chequeBankDisplayLabel(typedLabel, cfg) {
+  return (typedLabel || cfg.bankLabel || 'Promedio bancario').trim();
+}
+
+function chequeBankSourceLine() {
+  const ref = chequeBankRateFromMarket();
+  const month = monthYearLabel(ref.fecha);
+  const live = ref.fuente === 'bcra' ? '' : ', último valor cargado';
+  return month ? `BCRA${live}, ${month}` : 'BCRA';
+}
+
 function initChequeControls() {
   const cfg = getChequeConfig();
   const label = document.getElementById('cheque-bank-label');
   const bankTna = document.getElementById('cheque-tna-bank');
   const zetaTna = document.getElementById('cheque-tna-zeta');
+  const tipo = document.getElementById('cheque-tipo');
   if (label) {
     label.value = cfg.bankLabel;
     label.placeholder = cfg.bankLabel;
   }
+  if (tipo) tipo.value = cfg.tipoDefault;
   if (bankTna) bankTna.value = String(cfg.bank.tnaDesc);
   if (zetaTna) zetaTna.value = String(cfg.zeta.tnaDesc);
 
@@ -1846,8 +2008,11 @@ function initChequeControls() {
   setInputValue('cheque-ref-garantia', refs.garantiaMav);
   const note = document.getElementById('cheque-ref-note');
   if (note) {
-    note.textContent = `${refs.fuente}. ${refs.periodo.charAt(0).toUpperCase()}${refs.periodo.slice(1)}, no es una curva de este mes. ${refs.nota}`;
+    const vol = (n) => formatNumber(Math.round(n));
+    note.textContent = `${refs.fuente}. ${refs.nota} Volumen: no garantizado $${vol(refs.volumenNoGarantizado)} M, avalado $${vol(refs.volumenAvalado)} M, garantizado $${vol(refs.volumenGarantiaMav)} M.`;
   }
+  applyChequeTipoSelection(true);
+  applyChequeBankRateFromBcra();
 
   const plazoExact = document.getElementById('input-plazo-cheque');
   if (plazoExact) plazoExact.value = String(chequePlazoDays);
@@ -1897,8 +2062,10 @@ function getChequeScenario() {
   const cfg = getChequeConfig();
   const labelInput = document.getElementById('cheque-bank-label');
   const typedLabel = labelInput ? labelInput.value.trim() : '';
-  const bankLabel = typedLabel || cfg.bankLabel;
-  const bankTna = readOptionalNumber('cheque-tna-bank', cfg.bank.tnaDesc);
+  const bankLabel = chequeBankDisplayLabel(typedLabel, cfg);
+  const bankSource = chequeBankSourceLine();
+  const bankFallback = chequeBankRateFromMarket().valor;
+  const bankTna = readOptionalNumber('cheque-tna-bank', bankFallback != null ? bankFallback : cfg.bank.tnaDesc);
   const zetaTna = readOptionalNumber('cheque-tna-zeta', cfg.zeta.tnaDesc);
   const quoteWith = typeof calcChequeCosto === 'function' ? calcChequeCosto : calcChequeQuote;
   const bank = quoteWith(currentCapital, currentPlazo, readChequeCostParams(bankTna));
@@ -1928,6 +2095,7 @@ function getChequeScenario() {
 
   return {
     bankLabel,
+    bankSource,
     bank,
     zeta,
     conviene,
@@ -1942,19 +2110,32 @@ function renderChequeExperience() {
   const grid = document.getElementById('cheque-comparison-grid');
   if (grid) {
     grid.innerHTML = [
-      renderChequeSideCard('banco', scenario.bankLabel, scenario.bank, scenario),
+      renderChequeSideCard('banco', scenario.bankLabel, scenario.bank, scenario, scenario.bankSource),
       renderChequeSideCard('zeta', 'Propuesta Zeta', scenario.zeta, scenario)
     ].join('');
   }
 
-  setText('cheque-hero-cft', formatMoneyARS(scenario.zeta.montoRecibido));
+  const bankWins = scenario.winner === 'banco';
+  const heroQuote = bankWins ? scenario.bank : scenario.zeta;
+  const heroFci = !!(heroQuote && heroQuote.cobroFciMoneyMarket);
+  setText('cheque-hero-kicker', bankWins
+    ? `Líquido a cobrar con ${scenario.bankLabel}`
+    : 'Líquido a cobrar con Zeta');
+  setText('cheque-hero-cft', formatMoneyARS(heroQuote.montoRecibido));
   const fci = !!(scenario.zeta && scenario.zeta.cobroFciMoneyMarket);
-  setText('cheque-hero-subtitle', fci
-    ? 'Propuesta Zeta. En esta simulación el impuesto al cheque quedó en cero porque el cobro va a un FCI money market a 1 día. A confirmar: no es una exención definitiva.'
-    : 'Propuesta Zeta, después de los costos cargados.');
-  setText('cheque-hero-rates', fci
-    ? `TNA sin impuesto ${formatPercentPoints(scenario.zeta.tnaSinIcdbPct)} · TNA con impuesto ${formatPercentPoints(scenario.zeta.tnaConIcdbPct)} (no aplicada)`
-    : `TNA ${formatPercentPoints(scenario.zeta.tnaCostoPct)} · TEA ${formatPercentPoints(scenario.zeta.teaCostoPct)}`);
+  let subtitle = 'Propuesta Zeta, después de los costos cargados.';
+  if (bankWins) {
+    subtitle = `${scenario.bankLabel} deja más líquido con las tasas y los costos cargados.`;
+  } else if (scenario.winner === 'empate') {
+    subtitle = 'Las dos puntas dejan un líquido parecido, después de los costos cargados.';
+  }
+  if (fci) {
+    subtitle += ' En esta simulación el impuesto al cheque quedó en cero porque el cobro va a un FCI money market a 1 día. A confirmar: no es una exención definitiva.';
+  }
+  setText('cheque-hero-subtitle', subtitle);
+  setText('cheque-hero-rates', heroFci
+    ? `TNA sin impuesto ${formatPercentPoints(heroQuote.tnaSinIcdbPct)} · TNA con impuesto ${formatPercentPoints(heroQuote.tnaConIcdbPct)} (no aplicada)`
+    : `TNA ${formatPercentPoints(heroQuote.tnaCostoPct)} · TEA ${formatPercentPoints(heroQuote.teaCostoPct)}`);
   setText('cheque-winner-badge', scenario.conviene === 'Empate' || scenario.conviene === 'No comparable'
     ? scenario.conviene
     : `Conviene ${scenario.conviene}`);
@@ -1962,8 +2143,19 @@ function renderChequeExperience() {
   setText('cheque-hero-zeta', formatMoneyARS(scenario.zeta.montoRecibido));
   setText('cheque-hero-bank-label', `Recibe con ${scenario.bankLabel}`);
   setText('cheque-hero-bank', formatMoneyARS(scenario.bank.montoRecibido));
+  const zetaHero = document.getElementById('cheque-hero-zeta');
+  const bankHero = document.getElementById('cheque-hero-bank');
+  if (zetaHero) {
+    zetaHero.classList.toggle('text-emerald-400', !bankWins);
+    zetaHero.classList.toggle('text-slate-200', bankWins);
+  }
+  if (bankHero) {
+    bankHero.classList.toggle('text-emerald-400', bankWins);
+    bankHero.classList.toggle('text-slate-200', !bankWins);
+  }
 
   const delta = scenario.zeta.montoRecibido - scenario.bank.montoRecibido;
+  const deltaEl = document.getElementById('cheque-hero-delta');
   if (Math.abs(delta) < 0.005) {
     setText('cheque-hero-delta-label', 'Diferencia de neto');
     setText('cheque-hero-delta', formatMoneyARS(0));
@@ -1973,6 +2165,10 @@ function renderChequeExperience() {
   } else {
     setText('cheque-hero-delta-label', `A favor de ${scenario.bankLabel}`);
     setText('cheque-hero-delta', formatMoneyARS(Math.abs(delta)));
+  }
+  if (deltaEl) {
+    deltaEl.classList.toggle('text-emerald-400', delta > 0.005);
+    deltaEl.classList.toggle('text-slate-200', !(delta > 0.005));
   }
 
   setText('modal-instrumento', 'Descuento de cheques');
@@ -1984,7 +2180,7 @@ function renderChequeExperience() {
   renderChequeWait(scenario);
 }
 
-function renderChequeSideCard(key, title, quote, scenario) {
+function renderChequeSideCard(key, title, quote, scenario, sourceLine) {
   const won = scenario.winner === key;
   const border = won
     ? 'border-emerald-500 bg-emerald-500/10'
@@ -2000,6 +2196,7 @@ function renderChequeSideCard(key, title, quote, scenario) {
         <div class="min-w-0">
           <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">${key === 'zeta' ? 'Propuesta' : 'Banco'}</p>
           <h5 class="font-bold text-white text-sm leading-snug">${escapeHtml(title)}</h5>
+          ${sourceLine ? `<p class="text-[10px] text-slate-500 mt-0.5">${escapeHtml(sourceLine)}</p>` : ''}
           <p class="text-[11px] text-slate-400 mt-0.5">TNA descuento ${formatPercentPoints(quote.tnaDesc)}</p>
         </div>
         ${badge}
